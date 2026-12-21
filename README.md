@@ -11,6 +11,8 @@ One picture of your month, budgets that sit on it, and an AI assistant of your c
 
 **No account. No subscription. No server of ours.**
 
+**[nitish20899.github.io/brooklet](https://nitish20899.github.io/brooklet/)**
+
 [![Tests](https://github.com/nitish20899/brooklet/actions/workflows/ci.yml/badge.svg)](https://github.com/nitish20899/brooklet/actions/workflows/ci.yml)
 [![Status: beta](https://img.shields.io/badge/status-beta-f2a600.svg)](#roadmap)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-0c7489.svg)](LICENSE)
