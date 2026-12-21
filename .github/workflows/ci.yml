@@ -1,0 +1,71 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Tests on Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Formatting and lints first: they are quick, and they keep every pull request reading the same way.
+      # The desktop crate's files are checked directly, because building it needs system packages this
+      # machine does not have.
+      - name: Formatting
+        run: |
+          cargo fmt --all -- --check
+          rustfmt --edition 2024 --check src-tauri/src/main.rs src-tauri/build.rs
+      - name: Lints
+        run: cargo clippy -p brooklet --all-targets --locked -- -D warnings
+      - run: cargo test -p brooklet --locked
+      # The end-to-end tests are plain Node with nothing to install: they start the server that cargo
+      # builds and talk to it from the outside, with stand-ins for Plaid and the AI providers.
+      - run: npm test
+
+  desktop:
+    # Mac and Windows machines use up a private repository's free minutes many times faster than Linux
+    # ones, so while this repository is private they run for pull requests and when started by hand
+    # (Actions > Tests > Run workflow), not on every push. In a public repository they run every time.
+    if: github.event_name != 'push' || github.event.repository.private == false
+    name: Tests and desktop app on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            src-tauri
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: cargo test -p brooklet --locked
+      - run: npm test
+      - run: cargo build --manifest-path src-tauri/Cargo.toml --locked
+      - run: npm run smoke

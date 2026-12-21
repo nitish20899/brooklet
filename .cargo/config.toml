@@ -1,0 +1,5 @@
+[env]
+# On Windows the TLS library would otherwise need the NASM assembler installed to build. This uses the
+# ready-made objects that come with it instead, so a C++ compiler is all a Windows build needs. It has no
+# effect on other systems.
+AWS_LC_SYS_PREBUILT_NASM = "1"

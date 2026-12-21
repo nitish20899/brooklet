@@ -1,0 +1,103 @@
+name: Release
+
+# Pushing a tag like v0.2.0 builds the Mac and Windows apps and puts them on a draft release for that
+# version. Nothing is public until the draft is checked and published by hand.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac (Apple silicon)
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - name: Mac (Intel)
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            src-tauri
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: The tag must match the version of the app
+        shell: bash
+        run: test "v$(node -p "require('./src-tauri/tauri.conf.json').version")" = "$GITHUB_REF_NAME"
+      # The tests run on the machine's own kind of processor, so once per system is enough: the Intel Mac
+      # build, made on the same Apple silicon machine, skips them.
+      - name: Unit tests
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: cargo test -p brooklet --locked
+      - name: End-to-end tests
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: npm test
+      - name: Build the app
+        # No paid signing certificate yet: the Mac app gets a local (ad-hoc) signature only.
+        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Check that the packaged app starts
+        # The Intel build cannot run on the Apple silicon machine that builds it without Rosetta, so only
+        # the builds for this machine's own kind are started.
+        if: matrix.target != 'x86_64-apple-darwin'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            npm run smoke -- "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Brooklet.app/Contents/MacOS/Brooklet"
+          else
+            npm run smoke -- "src-tauri/target/${{ matrix.target }}/release/Brooklet.exe"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apps-${{ matrix.target }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Draft the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: apps
+          pattern: apps-*
+          merge-multiple: true
+      - name: Create the draft release with the apps attached
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          find apps -type f
+          gh release create "$GITHUB_REF_NAME" $(find apps -type f \( -name '*.dmg' -o -name '*.exe' \)) \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "Brooklet ${GITHUB_REF_NAME#v}" \
+            --notes "See CHANGELOG.md for what is in this version, and the README for how to open the app the first time (the downloads are not yet signed with a paid certificate)."

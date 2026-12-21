@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brooklet</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="shell" id="shell">
+
+<aside class="side" id="side" aria-label="Navigation and accounts">
+  <div class="side-brand">
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#16181d"/><path d="M150 112C256 112 256 96 362 96V208C256 208 256 216 150 216Z" fill="#30a46c" fill-opacity=".45"/><path d="M150 216C256 216 256 232 362 232V312C256 312 256 320 150 320Z" fill="#ffc53d" fill-opacity=".45"/><path d="M150 320C256 320 256 336 362 336V416C256 416 256 400 150 400Z" fill="#d6409f" fill-opacity=".45"/><rect x="110" y="112" width="40" height="288" rx="10" fill="#00a2c7"/><rect x="362" y="96" width="40" height="112" rx="10" fill="#30a46c"/><rect x="362" y="232" width="40" height="80" rx="10" fill="#ffc53d"/><rect x="362" y="336" width="40" height="80" rx="10" fill="#d6409f"/></svg>
+    <span data-app-name></span>
+  </div>
+  <nav class="side-nav" aria-label="Sections">
+    <button type="button" class="side-link" data-nav="top" aria-current="true">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M2 3h2v10H2zM12 3h2v4h-2zM12 9h2v4h-2zM4 3c4 0 4 0 8 0v4c-4 0-4 2-8 2zM4 9c4 0 4 0 8 0v4c-4 0-4 0-8 0z" fill="currentColor" fill-opacity=".9"/></svg>
+      Cash flow
+    </button>
+    <button type="button" class="side-link" data-nav="tx">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>
+      Transactions
+    </button>
+    <button type="button" class="side-link" data-nav="budgets">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M2.2 11.5a5.8 5.8 0 1 1 11.6 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="M8 11.5l3-4.200" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/><circle cx="8" cy="11.5" r="1.3" fill="currentColor"/></svg>
+      Budgets
+    </button>
+    <button type="button" class="side-link" data-nav="accounts">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M1.800 6.200L8 2.500l6.200 3.700" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M3.500 6.800v5M6.500 6.800v5M9.500 6.800v5M12.500 6.800v5M2 13.500h12" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" fill="none"/></svg>
+      Accounts
+    </button>
+    <button type="button" class="side-link" id="aiBtn" aria-expanded="false" aria-controls="chat">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M7 1.5l1.3 3.7a2 2 0 0 0 1.2 1.2L13.2 7.7 9.5 9a2 2 0 0 0-1.2 1.2L7 13.9l-1.3-3.7A2 2 0 0 0 4.5 9L.8 7.7l3.7-1.3a2 2 0 0 0 1.2-1.2z" fill="currentColor"/><path d="M12.8 10.5l.5 1.400.9.5 1.400.5-1.400.5-.9.5-.5 1.400-.5-1.400-.9-.5-1.400-.5 1.400-.5.9-.5z" fill="currentColor"/></svg>
+      Ask AI
+    </button>
+    <button type="button" class="side-link" data-nav="settings">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M2 4.5h6M12 4.500h2M2 11.500h2M8 11.500h6" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" fill="none"/><circle cx="10" cy="4.500" r="1.800" fill="none" stroke="currentColor" stroke-width="1.500"/><circle cx="6" cy="11.500" r="1.800" fill="none" stroke="currentColor" stroke-width="1.500"/></svg>
+      Settings
+    </button>
+    <button type="button" class="side-link theme" id="themeBtn" role="switch" aria-checked="false">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z" fill="currentColor"/></svg>
+      Dark mode
+    </button>
+  </nav>
+  <div class="side-accts" id="sideAccts" hidden>
+    <div class="side-head">
+      <span>Accounts</span>
+      <button type="button" class="side-add" id="addAcct" aria-label="Add an account" title="Add an account">
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
+    <div id="acctList" class="acct-list" role="group" aria-label="Show one account"></div>
+  </div>
+  <div class="side-foot">
+    <div class="source">
+      <span id="sourceText">Loading…</span>
+      <span id="badge" class="badge" hidden>Sample data</span>
+    </div>
+    <button id="syncBtn" class="btn" type="button" hidden>Refresh</button>
+  </div>
+</aside>
+
+<main class="page" id="top">
+
+  <header class="top">
+    <div class="top-title">
+      <button type="button" class="icon-btn" id="sideToggle" aria-label="Hide sidebar" aria-expanded="true" aria-controls="side">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 3v12" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <h1 id="pageTitle">Cash flow</h1>
+      <button type="button" class="btn ai-top" id="aiTop" aria-expanded="false" aria-controls="chat">Ask AI</button>
+    </div>
+    <div class="filters flow-only">
+      <select id="acctPick" class="acct-pick" aria-label="Accounts shown" hidden></select>
+      <div class="seg" id="presets" role="group" aria-label="Date range"></div>
+      <label class="date">From <input type="date" id="from"></label>
+      <label class="date">To <input type="date" id="to"></label>
+    </div>
+  </header>
+
+  <div id="notice" class="notice" role="status" hidden></div>
+
+  <section id="setup" class="setup" aria-label="Getting started" hidden></section>
+
+  <section class="card overview flow-only" aria-label="Totals">
+    <div class="ov-main">
+      <span class="tile-label" id="tNetLabel">Left over</span>
+      <span class="ov-big" id="tNet">–</span>
+      <span class="tile-delta" id="dNet"></span>
+    </div>
+    <div class="ov-stats">
+      <div class="ov-stat"><span class="tile-label">Money in</span><span class="tile-value" id="tIncome">–</span><span class="tile-delta" id="dIncome"></span></div>
+      <div class="ov-stat"><span class="tile-label">Money out</span><span class="tile-value" id="tSpent">–</span><span class="tile-delta" id="dSpent"></span></div>
+      <div class="ov-stat"><span class="tile-label">Saved</span><span class="tile-value" id="tRate">–</span><span class="tile-delta" id="dRate"></span></div>
+    </div>
+    <div class="ov-meter"><div class="ov-bar" id="ovBar" role="img"></div>
+      <div class="ov-foot"><span class="ov-note" id="ovNote"></span><span class="ov-key" aria-hidden="true"><i class="key out"></i>went out<i class="key kept"></i>left over</span></div></div>
+  </section>
+
+  <section class="card chart-card flow-only" aria-label="Cash flow chart">
+    <div class="card-head">
+      <h2 id="rangeLabel"></h2>
+      <button type="button" class="switch" id="budgetToggle" role="switch" aria-checked="false" hidden><i aria-hidden="true"></i><span>Budgets</span></button>
+    </div>
+    <div id="budgetStrip" class="bstrip" hidden></div>
+    <div class="chart-scroll" id="chartScroll">
+      <div class="chart-pad"><div id="plot" class="plot"></div></div>
+    </div>
+    <p id="noData" class="empty" hidden>No transactions between these dates. Pick a wider range.</p>
+  </section>
+
+  <div class="lower flow-only">
+    <section class="card tx-card" aria-label="Transactions">
+      <div id="txMarker" class="tx-marker" aria-hidden="true"></div>
+      <div class="tx-bar">
+        <div class="tx-bar-left">
+          <h2>Transactions</h2>
+          <span id="chipSlot"></span>
+          <label class="search"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.2 9.2l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input type="search" id="txSearch" placeholder="Search" aria-label="Search transactions" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <div class="tx-bar-right">
+          <button type="button" class="btn tall" id="editBtn" aria-pressed="false" hidden>Edit multiple</button>
+          <span class="muted">Sort</span>
+          <div class="seg small" id="sorts" role="group" aria-label="Sort transactions"></div>
+          <details class="manage right" id="addMenu">
+            <summary>Add</summary>
+            <form class="manage-body add-body" id="addForm" autocomplete="off">
+              <p class="menu-note">A transaction of your own, for cash or anything your bank does not show.</p>
+              <label>Date <input type="date" id="addDate" required></label>
+              <label>Description <input type="text" id="addName" maxlength="140" placeholder="Farmers market" required></label>
+              <div class="add-row">
+                <label>Amount <input type="number" id="addAmount" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required></label>
+                <label>Kind <select id="addKind"><option value="out">Money out</option><option value="in">Money in</option></select></label>
+              </div>
+              <label>Category <select id="addCat" class="cat-pick"></select></label>
+              <button type="submit" class="btn tall primary">Add transaction</button>
+            </form>
+          </details>
+          <details class="manage right" id="autoMenu" hidden>
+            <summary>AI filing</summary>
+            <div class="manage-body auto-body" id="autoBody"></div>
+          </details>
+          <details class="manage right" id="colsMenu">
+            <summary>Columns</summary>
+            <div class="manage-body" id="colsBody">
+              <label class="menu-item"><input type="checkbox" data-col="c" checked> Category</label>
+              <label class="menu-item"><input type="checkbox" data-col="a" checked> Account</label>
+              <label class="menu-item" id="logosItem"><input type="checkbox" id="logosBox"> Merchant logos</label>
+              <p class="menu-note" id="logosNote">Loads each known merchant's icon from that merchant's own website.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="bulk" id="bulkBar" hidden>
+        <span id="bulkCount" class="bulk-count">0 selected</span>
+        <button type="button" class="link" id="bulkAll">Select all</button>
+        <span class="bulk-space"></span>
+        <select id="bulkCat" class="cat-pick" aria-label="Category for the selected transactions"></select>
+        <button type="button" class="btn tall" id="bulkApply" disabled>Apply</button>
+        <button type="button" class="btn tall danger" id="bulkDelete" disabled>Delete</button>
+        <button type="button" class="btn tall" id="bulkDone">Done</button>
+      </div>
+      <dl class="tx-sum" aria-label="Summary of the transactions listed">
+        <div><dt>Transactions</dt><dd id="sCount">–</dd></div>
+        <div><dt>Money in</dt><dd id="sIn">–</dd></div>
+        <div><dt>Money out</dt><dd id="sOut">–</dd></div>
+        <div><dt>Biggest purchase</dt><dd id="sMax">–</dd></div>
+        <div><dt>Average purchase</dt><dd id="sAvg">–</dd></div>
+        <div class="tx-sum-links"><button type="button" class="link" id="csvBtn">Export CSV</button><button type="button" class="link" id="restoreBtn" hidden>Restore deleted</button></div>
+      </dl>
+      <div class="tx-scroll"><div id="txList" class="tx-list"></div></div>
+    </section>
+  </div>
+
+  <section id="budgetPage" class="bpage" aria-label="Budgets" hidden>
+    <div class="tiles" id="bTiles"></div>
+    <div class="card bcard">
+      <div class="tx-bar">
+        <div class="tx-bar-left">
+          <h2>Monthly caps</h2>
+          <span class="chip-all" id="bBasis"></span>
+        </div>
+        <div class="tx-bar-right">
+          <button type="button" class="btn tall" id="bSee">Show on the chart</button>
+          <button type="button" class="btn tall" id="bFill">Fill empty ones from my averages</button>
+          <button type="button" class="btn tall primary" id="bSuggest">Suggest with AI</button>
+        </div>
+      </div>
+      <div id="bIdea" class="bidea" hidden></div>
+      <div class="tx-scroll"><div id="bList" class="blist"></div></div>
+      <div class="bfoot">
+        <select id="bAdd" class="cat-pick" aria-label="Add a budget for another category"></select>
+        <span class="bfoot-gap"></span>
+        <button type="button" class="link" id="bClear">Remove all budgets</button>
+      </div>
+      <p class="bnote">Budgets are kept on this computer. "Suggest with AI" sends only your category totals for each month to the AI provider chosen in Settings: no merchants and no single transactions. Nothing is saved until you accept it.</p>
+    </div>
+  </section>
+
+  <section id="accountsPage" class="spage apage" aria-label="Accounts" hidden>
+    <div id="aBody" class="sbody"></div>
+    <input type="file" id="csvFile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden>
+  </section>
+
+  <section id="settingsPage" class="spage" aria-label="Settings" hidden>
+    <div class="stabs" id="sTabs" role="tablist" aria-label="Settings sections"></div>
+    <div id="sBody" class="sbody"></div>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  </section>
+
+</main>
+
+<aside class="chat" id="chat" aria-label="Ask AI" hidden>
+  <header class="chat-head">
+    <h2>Ask AI</h2>
+    <button type="button" class="btn" id="chatNew">New chat</button>
+    <button type="button" class="icon-btn" id="chatClose" aria-label="Close chat">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+    </button>
+  </header>
+  <div class="chat-opts">
+    <label>Model <select id="aiModel"><option value="">Default</option></select></label>
+    <label>Thinking <select id="aiEffort"><option value="">Default</option></select></label>
+  </div>
+  <div class="chat-warn" id="chatWarn" hidden></div>
+  <div class="chat-log" id="chatLog" role="log" aria-live="polite" tabindex="0"></div>
+  <form class="chat-form" id="chatForm">
+    <textarea id="chatInput" rows="2" placeholder="Ask about your money, or ask for a change…" aria-label="Your question"></textarea>
+    <button type="submit" class="btn tall chat-send" id="chatSend">Send</button>
+  </form>
+  <p class="chat-note" id="chatNote">Nothing is changed until you approve it.</p>
+</aside>
+
+<dialog id="ask" class="ask" aria-labelledby="askText">
+  <form method="dialog">
+    <p id="askText"></p>
+    <div class="ask-actions"><button type="submit" class="btn tall" value="no">Cancel</button><button type="submit" class="btn tall primary" value="yes" id="askYes">OK</button></div>
+  </form>
+</dialog>
+
+</div>
+<script src="/app.js"></script>
+<script src="/budgets.js"></script>
+<script src="/chat.js"></script>
+<script src="/accounts.js"></script>
+<script src="/settings.js"></script>
+<script src="/setup.js"></script>
+</body>
+</html>

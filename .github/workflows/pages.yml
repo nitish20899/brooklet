@@ -1,0 +1,42 @@
+name: Website
+
+# Puts the site/ folder on GitHub Pages, at https://<owner>.github.io/<repository>/.
+#
+# It only runs while the repository is public. GitHub Pages for a private repository needs a paid plan,
+# and the page it makes is public either way, so that is a decision for a person and not for a push.
+# The first time, switch Pages on for the repository: Settings > Pages > Source > GitHub Actions.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One at a time, and never cut a deployment short half-way.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Put the site online
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5

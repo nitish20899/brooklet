@@ -1,0 +1,38 @@
+[package]
+name = "brooklet"
+description = "The server behind Brooklet, a simple, private, local-first personal finance app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "brooklet"
+path = "src/lib.rs"
+
+[[bin]]
+name = "brooklet"
+path = "src/main.rs"
+
+[dependencies]
+# Anthropic's own SDK, for the Claude provider. The parts for managed agents are left out: the app
+# only sends messages and lists models.
+anthropic = { version = "0.3.0", default-features = false, features = ["rustls"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+http-body-util = "0.1"
+indexmap = "2"
+regex = "1"
+# Plaid, the OpenAI-compatible providers and Ollama. rustls, so nothing links against OpenSSL.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+rust-embed = { version = "8", features = ["interpolate-folder-path"] }
+# preserve_order: the files keep the order their entries were added in, as they always have.
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "sync", "time", "io-util"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+# Only to ask the system whether a file may be run (access(2)), as the app always has.
+libc = "0.2"

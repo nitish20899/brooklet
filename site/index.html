@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brooklet · A private money app for Mac and Windows</title>
+<meta name="description" content="Brooklet is a simple, private personal finance app for Mac and Windows. One picture of your month, budgets that sit on it, and an AI assistant of your choice. Free and open source, with no account and no subscription.">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Brooklet: see where your money goes">
+<meta property="og:description" content="A simple, private money app for Mac and Windows. It runs on your own computer, with no account, no subscription and no server of ours.">
+<meta property="og:image" content="https://nitish20899.github.io/brooklet/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="stylesheet" href="site.css">
+<script>
+  // Before the first paint: say that scripts run (the page hides its live controls otherwise), and apply a saved
+  // choice of light or dark so it never flashes the other one.
+  document.documentElement.classList.add('js');
+  try { var t = localStorage.getItem('brooklet-site-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#16181d"/><path d="M150 112C256 112 256 96 362 96V208C256 208 256 216 150 216Z" fill="#30a46c" fill-opacity=".45"/><path d="M150 216C256 216 256 232 362 232V312C256 312 256 320 150 320Z" fill="#ffc53d" fill-opacity=".45"/><path d="M150 320C256 320 256 336 362 336V416C256 416 256 400 150 400Z" fill="#d6409f" fill-opacity=".45"/><rect x="110" y="112" width="40" height="288" rx="10" fill="#00a2c7"/><rect x="362" y="96" width="40" height="112" rx="10" fill="#30a46c"/><rect x="362" y="232" width="40" height="80" rx="10" fill="#ffc53d"/><rect x="362" y="336" width="40" height="80" rx="10" fill="#d6409f"/></symbol>
+  <symbol id="arrow-down" viewBox="0 0 16 16"><path d="M8 2.5v8.5M4.2 7.6 8 11.4l3.8-3.8M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 .2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.4c-2.23.48-2.7-.95-2.7-.95-.36-.93-.89-1.18-.89-1.18-.73-.5.05-.49.05-.49.81.06 1.23.83 1.23.83.72 1.23 1.88.87 2.34.67.07-.52.28-.88.51-1.08-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 .2Z"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-row">
+    <a class="brand" href="#top" aria-label="Brooklet, top of the page"><svg width="26" height="26" aria-hidden="true"><use href="#mark"/></svg><span>Brooklet</span></a>
+    <nav class="nav-links" aria-label="On this page">
+      <a href="#tour">A look around</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#start">Getting started</a>
+      <a href="https://github.com/nitish20899/brooklet">GitHub</a>
+    </nav>
+    <div class="nav-end">
+      <button type="button" class="theme" id="theme" aria-label="Switch to dark mode">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path class="moon" d="M14.6 11.2A6.2 6.2 0 0 1 6.8 3.4a6.2 6.2 0 1 0 7.8 7.8Z" fill="currentColor"/><g class="sun" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="3.2" fill="currentColor" stroke="none"/><path d="M9 1.8v1.6M9 14.6v1.6M1.8 9h1.6M14.6 9h1.6M3.9 3.9 5 5M13 13l1.1 1.1M14.1 3.9 13 5M5 13l-1.1 1.1"/></g></svg>
+      </button>
+      <a class="btn small" href="#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <h1>See where your money goes.</h1>
+      <p class="lead">Brooklet is a simple, private money app for Mac and Windows. It runs on your own computer, with no account, no subscription and no server of ours.</p>
+      <div class="hero-actions">
+        <a class="btn" id="hero-download" href="#download"><svg width="16" height="16" aria-hidden="true"><use href="#arrow-down"/></svg><span id="hero-download-text">Download Brooklet</span></a>
+        <a class="more" href="#tour">Look around first</a>
+      </div>
+      <p class="fine" id="hero-fine">Free and open source. For macOS 13 or newer, and Windows 10 and 11.</p>
+    </div>
+
+    <figure class="stream" id="stream">
+      <div class="stream-head">
+        <div class="stream-in">
+          <span>Money in</span>
+          <strong id="stream-total">$5,592.40</strong>
+        </div>
+        <div class="seg" role="group" aria-label="Month shown in the chart">
+          <button type="button" data-month="dec" aria-pressed="true">December</button>
+          <button type="button" data-month="nov" aria-pressed="false">November</button>
+        </div>
+      </div>
+      <div class="stream-plot" id="stream-plot">
+        <!-- Drawn by site.js. Without scripts, the table below is the chart. -->
+        <table class="stream-table" id="stream-table">
+          <caption>Where a made-up December's income of $5,592.40 went</caption>
+          <thead><tr><th scope="col">Where it went</th><th scope="col">Amount</th><th scope="col">Share of income</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Left over</th><td>$2,800.26</td><td>50.1%</td></tr>
+            <tr><th scope="row">Housing</th><td>$1,850.00</td><td>33.1%</td></tr>
+            <tr><th scope="row">Food &amp; Dining</th><td>$296.59</td><td>5.3%</td></tr>
+            <tr><th scope="row">Bills &amp; Utilities</th><td>$189.72</td><td>3.4%</td></tr>
+            <tr><th scope="row">Auto &amp; Transport</th><td>$136.71</td><td>2.4%</td></tr>
+            <tr><th scope="row">Shopping</th><td>$127.20</td><td>2.3%</td></tr>
+            <tr><th scope="row">Other</th><td>$95.00</td><td>1.7%</td></tr>
+            <tr><th scope="row">Travel &amp; Lifestyle</th><td>$57.92</td><td>1.0%</td></tr>
+            <tr><th scope="row">Health &amp; Wellness</th><td>$39.00</td><td>0.7%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figcaption id="stream-note" aria-live="polite">A made-up month. Point at a stream to follow it.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="facts" aria-label="Brooklet in four figures">
+  <div class="wrap">
+    <dl class="facts-row">
+      <div><dt>Under 5 MB</dt><dd>The whole download, for Mac or Windows.</dd></div>
+      <div><dt>0.4 s</dt><dd>From launch to your first page.<a href="#note-speed" aria-label="How this was measured">*</a></dd></div>
+      <div><dt>1 folder</dt><dd>All your data, in plain files you can read, back up or delete.</dd></div>
+      <div><dt>$0</dt><dd>Free and open source, under the MIT licence.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="band" id="tour">
+  <div class="wrap">
+    <div class="head">
+      <h2>A look around</h2>
+      <p>Every picture shows the made-up household that ships with the app, so you can open exactly this yourself.</p>
+    </div>
+
+    <div class="tour" id="tour-viewer">
+      <ol class="tour-list">
+        <li><button type="button" class="tour-tab" data-shot="cash-flow" data-alt="The cash flow page: what came in, what went out and what is left, above a chart of income flowing into spending categories">
+          <strong>One picture of your month</strong>
+          <span>What came in, what went out and what is left, then your income flowing into your categories. Pick this month, last month or any dates. Click a category to see only its transactions.</span>
+        </button></li>
+        <li><button type="button" class="tour-tab" data-shot="budgets-on-chart" data-alt="Budgets shown on the chart, with what is left or over for each category">
+          <strong>Budgets that sit on the chart</strong>
+          <span>Give a category a monthly cap and see, on the same chart, what is left and what went over.</span>
+        </button></li>
+        <li><button type="button" class="tour-tab" data-shot="accounts" data-alt="The Accounts page, listing a bank and its accounts with the things you can do to each">
+          <strong>Every account in one place</strong>
+          <span>Connect as many banks as you like. See them together or one at a time. Refresh one, reconnect it when a sign-in expires, rename it or remove it.</span>
+        </button></li>
+        <li><button type="button" class="tour-tab" data-shot="rules" data-alt="Rules: when the description contains some text, file it under a category">
+          <strong>Categories that stay right</strong>
+          <span>Change a category once and the app remembers it for that merchant. Add rules of your own, and they apply to new transactions as they arrive.</span>
+        </button></li>
+        <li><button type="button" class="tour-tab" data-shot="ai" data-alt="AI settings: a box for telling the AI what it should know, and its instructions underneath">
+          <strong>An assistant that knows you</strong>
+          <span>Tell the AI about yourself in your own words, once, and it is told every time. If you want to go further, reword its instructions.</span>
+        </button></li>
+        <li><button type="button" class="tour-tab" data-shot="setup-guide" data-alt="The setup guide: paste your two Plaid keys, beside a sketch of where to find them">
+          <strong>A guide for the first ten minutes</strong>
+          <span>The first run walks you through getting free Plaid keys and connecting your bank, step by step. It checks the keys before you reach your bank's page.</span>
+        </button></li>
+        <li><button type="button" class="tour-tab" data-shot="dark" data-alt="The cash flow page in dark mode">
+          <strong>Dark mode</strong>
+          <span>Colours chosen for the dark, on the same chart.</span>
+        </button></li>
+      </ol>
+
+      <div class="tour-stage">
+        <div class="window">
+          <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><b>Brooklet</b></div>
+          <div class="window-view">
+            <img id="tour-img" src="images/cash-flow.webp" width="1840" height="1150" loading="lazy" decoding="async" alt="The cash flow page: what came in, what went out and what is left, above a chart of income flowing into spending categories">
+          </div>
+        </div>
+        <p class="tour-note" id="tour-note" hidden></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="privacy">
+  <div class="wrap split">
+    <div class="split-copy">
+      <h2>Your money stays on your computer.</h2>
+      <p>Most money apps keep your transactions on their servers and charge you each month to look at them. Brooklet has no servers. It talks to three kinds of place, and only when you ask.</p>
+      <ul class="plain">
+        <li>No account to create.</li>
+        <li>No subscription to pay.</li>
+        <li>No analytics and no telemetry. The app does not even check for updates by itself.</li>
+      </ul>
+      <p><a class="more" href="https://github.com/nitish20899/brooklet/blob/main/docs/privacy.md">Read exactly what is sent, and when</a></p>
+    </div>
+
+    <div class="map" role="group" aria-label="What leaves your computer">
+      <div class="map-home">
+        <p class="tag">Your computer</p>
+        <p class="map-app"><svg width="34" height="34" aria-hidden="true"><use href="#mark"/></svg><strong>Brooklet</strong></p>
+        <ul class="map-files" aria-label="Some of the files it keeps">
+          <li>transactions.json</li>
+          <li>categories.json</li>
+          <li>budgets.json</li>
+          <li>rules.json</li>
+        </ul>
+        <p class="fine">Plain files in one folder that only your user account can read.</p>
+      </div>
+      <ul class="map-routes">
+        <li>
+          <span class="wire" aria-hidden="true"></span>
+          <div><strong>Plaid</strong><p>When you refresh a bank. It uses Plaid keys of your own, and you sign in to your bank on Plaid's page.</p></div>
+        </li>
+        <li>
+          <span class="wire" aria-hidden="true"></span>
+          <div><strong>The AI you chose</strong><p>When you ask it something. With a model on your own computer, nothing leaves at all.</p></div>
+        </li>
+        <li>
+          <span class="wire" aria-hidden="true"></span>
+          <div><strong>A merchant's website</strong><p>For its icon, and only if you turn logos on.</p></div>
+        </li>
+        <li class="never">
+          <span class="wire" aria-hidden="true"></span>
+          <div><strong>Us</strong><p>Never. There is no Brooklet server to send anything to.</p></div>
+        </li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="start">
+  <div class="wrap">
+    <div class="head">
+      <h2>Three ways to get your money in</h2>
+      <p>The app offers all three the first time you open it, and you can mix them later.</p>
+    </div>
+    <ol class="ways">
+      <li>
+        <h3>Connect my bank</h3>
+        <p>New transactions arrive by themselves. Brooklet uses <a href="https://plaid.com">Plaid</a> with your own free keys, and the app walks you through getting them.</p>
+        <a class="more" href="https://github.com/nitish20899/brooklet/blob/main/docs/plaid.md">The same guide in writing</a>
+      </li>
+      <li>
+        <h3>Import a file</h3>
+        <p>Download a CSV file of your transactions from your bank's website and choose it. Brooklet works out which column is which and shows a preview before it saves anything.</p>
+      </li>
+      <li>
+        <h3>Look around first</h3>
+        <p>A made-up household with four months of transactions. One click adds it and one click removes it.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" id="assistant">
+  <div class="wrap split">
+    <div class="split-copy">
+      <h2>An assistant of your choice, or none.</h2>
+      <p>The assistant is off until you pick a provider. It answers questions about your money, files new merchants and suggests budgets. It can only propose a change. You untick what you do not want and press Apply.</p>
+      <dl class="providers">
+        <div><dt>On your computer</dt><dd>Ollama, LM Studio</dd></div>
+        <div><dt>In the cloud, with your own key</dt><dd>Anthropic (Claude), OpenAI, Google Gemini, OpenRouter, or any server that speaks the OpenAI chat format</dd></div>
+      </dl>
+      <p><a class="more" href="https://github.com/nitish20899/brooklet/blob/main/docs/ai.md">Everything about the assistant</a></p>
+    </div>
+
+    <div class="ask" role="img" aria-label="An example: you ask the assistant to put coffee under Coffee Shops and cap it at $40. It answers with two proposed changes, each with a tick box, and an Apply button.">
+      <p class="ask-you">Put my coffee under Coffee Shops and cap it at $40.</p>
+      <div class="ask-reply">
+        <p>Here is what I would change. Nothing happens until you apply it.</p>
+        <ul>
+          <li><i aria-hidden="true"></i><span>Move 6 transactions to <b>Coffee Shops</b></span></li>
+          <li><i aria-hidden="true"></i><span>Set a <b>$40</b> monthly budget for Coffee Shops</span></li>
+        </ul>
+        <div class="ask-actions"><span class="pill solid">Apply 2 changes</span><span class="pill">Cancel</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band get" id="download">
+  <div class="wrap">
+    <div class="head">
+      <h2>Get Brooklet</h2>
+      <p id="release-line">Pick the file for your computer. Installing takes about a minute.</p>
+    </div>
+
+    <ul class="files">
+      <li>
+        <div><strong>Mac with Apple silicon</strong><span>M1 and later. macOS 13 or newer.</span></div>
+        <a class="btn" data-asset="_aarch64.dmg" href="https://github.com/nitish20899/brooklet/releases/latest"><svg width="16" height="16" aria-hidden="true"><use href="#arrow-down"/></svg><span>Download .dmg</span></a>
+      </li>
+      <li>
+        <div><strong>Mac with an Intel chip</strong><span>macOS 13 or newer.</span></div>
+        <a class="btn" data-asset="_x64.dmg" href="https://github.com/nitish20899/brooklet/releases/latest"><svg width="16" height="16" aria-hidden="true"><use href="#arrow-down"/></svg><span>Download .dmg</span></a>
+      </li>
+      <li>
+        <div><strong>Windows</strong><span>Windows 10 or 11.</span></div>
+        <a class="btn" data-asset="_x64-setup.exe" href="https://github.com/nitish20899/brooklet/releases/latest"><svg width="16" height="16" aria-hidden="true"><use href="#arrow-down"/></svg><span>Download .exe</span></a>
+      </li>
+    </ul>
+
+    <div class="get-more">
+      <details>
+        <summary>The first time you open it, your computer will warn you once</summary>
+        <p>The downloads are not yet signed with a paid Apple or Microsoft certificate.</p>
+        <p><strong>On a Mac:</strong> open the .dmg and drag Brooklet to Applications. Open it. macOS says it could not verify the app. Click <b>Done</b>, then go to <b>System Settings &gt; Privacy &amp; Security</b>, scroll down to the message about Brooklet, and click <b>Open Anyway</b>. You only do this once.</p>
+        <p><strong>On Windows:</strong> run the installer. If a blue "Windows protected your PC" box appears, click <b>More info</b>, then <b>Run anyway</b>.</p>
+        <p>If you would rather not trust a download at all, build the app yourself from the source below.</p>
+      </details>
+      <details>
+        <summary>Linux, or building it yourself</summary>
+        <p>You need <a href="https://rustup.rs">Rust</a>. This starts Brooklet, and you open it in your browser at <code>localhost:4319</code>.</p>
+        <pre><code>git clone https://github.com/nitish20899/brooklet.git
+cd brooklet
+cargo run --release -p brooklet</code></pre>
+        <p><a class="more" href="https://github.com/nitish20899/brooklet#build-it-yourself">Building the desktop app</a></p>
+      </details>
+      <p class="fine">Brooklet does not update itself. When there is a new version, download it here and install it over the old one. Your data is kept.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-row">
+    <div class="foot-brand">
+      <a class="brand" href="#top"><svg width="22" height="22" aria-hidden="true"><use href="#mark"/></svg><span>Brooklet</span></a>
+      <p>Free and open source, under the MIT licence.</p>
+    </div>
+    <nav class="foot-links" aria-label="More about Brooklet">
+      <a href="https://github.com/nitish20899/brooklet"><svg width="15" height="15" aria-hidden="true"><use href="#github"/></svg>Source code</a>
+      <a href="https://github.com/nitish20899/brooklet/blob/main/CHANGELOG.md">What changed</a>
+      <a href="https://github.com/nitish20899/brooklet/blob/main/CONTRIBUTING.md">Contributing</a>
+      <a href="https://github.com/nitish20899/brooklet/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/nitish20899/brooklet/issues">Report a problem</a>
+    </nav>
+  </div>
+  <div class="wrap foot-notes">
+    <p id="note-speed">* Median of repeated runs on a Mac with an Apple M2 Pro chip, holding a made-up household of 127 transactions.</p>
+    <p>Brooklet is an independent project. It is not affiliated with Plaid or with any bank or AI provider.</p>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

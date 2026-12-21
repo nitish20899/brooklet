@@ -1,0 +1,21 @@
+{
+  "name": "brooklet",
+  "version": "0.2.0",
+  "description": "A simple, private, local-first personal finance app: see where your money goes, set budgets, and ask an AI of your choice about it.",
+  "author": "Brooklet contributors",
+  "license": "MIT",
+  "private": true,
+  "homepage": "https://github.com/nitish20899/brooklet",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nitish20899/brooklet.git"
+  },
+  "scripts": {
+    "start": "cargo run --release -p brooklet",
+    "test": "cargo build -p brooklet && node test/e2e.js",
+    "smoke": "node test/smoke.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

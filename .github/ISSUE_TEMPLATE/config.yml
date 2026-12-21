@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/nitish20899/brooklet/security/advisories/new
+    about: Please report it privately here, not in a public issue.
+  - name: Help connecting a bank
+    url: https://github.com/nitish20899/brooklet/blob/main/docs/plaid.md
+    about: The Plaid guide, step by step, with the usual stumbling blocks.

@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/brooklet"]
+exclude = ["src-tauri"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.94.1"
+
+# The server by itself (cargo run --release -p brooklet). The desktop app has its own settings in
+# src-tauri/Cargo.toml.
+[profile.release]
+strip = true

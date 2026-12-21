@@ -1,0 +1,18 @@
+# Your own data, keys and settings never go in the repository.
+.env
+data/
+
+# Nothing from npm is needed, but if something gets installed it stays out.
+node_modules/
+
+# Stand-in switches the tests create while they run.
+test/.fake-*
+
+# Personal launchers and notes kept beside the code.
+ai-login.sh
+.claude/
+*.local.*
+.DS_Store
+
+# What cargo builds.
+target/
