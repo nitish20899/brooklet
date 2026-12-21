@@ -12,6 +12,7 @@ One picture of your month, budgets that sit on it, and an AI assistant of your c
 **No account. No subscription. No server of ours.**
 
 [![Tests](https://github.com/nitish20899/brooklet/actions/workflows/ci.yml/badge.svg)](https://github.com/nitish20899/brooklet/actions/workflows/ci.yml)
+[![Status: beta](https://img.shields.io/badge/status-beta-f2a600.svg)](#roadmap)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-0c7489.svg)](LICENSE)
 ![Runs on macOS, Windows and Linux](https://img.shields.io/badge/runs%20on-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-1d1d1f.svg)
 ![Built with Rust and Tauri](https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri-b7410e.svg)
@@ -28,6 +29,9 @@ One picture of your month, budgets that sit on it, and an AI assistant of your c
 <img src="docs/images/cash-flow.png" width="920" alt="Brooklet's cash flow page: what came in, what went out and what is left, then a chart of income flowing into spending categories, with the transactions underneath">
 
 </div>
+
+> [!NOTE]
+> **Brooklet is in beta.** Version 0.2.0 does everything described here, but it is young: expect rough edges, and back up your data now and then (**Settings > Your data**). A stable 1.0 is being worked on. If something breaks or confuses you, [open an issue](https://github.com/nitish20899/brooklet/issues); that is what a beta is for.
 
 ## Why Brooklet
 
@@ -247,6 +251,9 @@ Brooklet is deliberately small. It does not track investments or net worth, conv
 
 ## Roadmap
 
+Brooklet is in beta. The road to a stable 1.0:
+
+- [ ] The rough edges people report during the beta, smoothed out
 - [ ] Downloads signed by Apple and Microsoft, so the first-run warning goes away
 - [ ] Packages for Linux
 - [ ] A view of recurring bills and subscriptions

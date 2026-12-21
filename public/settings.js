@@ -199,7 +199,10 @@
 
   function about() {
     const a = view.app;
-    return '<div class="card scard"><h2>' + esc(a.name) + '</h2><p class="muted">Version ' + esc(a.version) + (a.desktop ? ' · desktop app' : ' · running from a terminal') + '</p>' +
+    // Versions before 1.0 are betas, and say so.
+    const beta = /^0\./.test(String(a.version));
+    return '<div class="card scard"><h2>' + esc(a.name) + (beta ? ' <span class="tag accent">Beta</span>' : '') + '</h2><p class="muted">Version ' + esc(a.version) + (a.desktop ? ' · desktop app' : ' · running from a terminal') + '</p>' +
+      (beta ? '<p><strong>Brooklet is in beta.</strong> It works, but it is young: expect rough edges, and save a backup now and then, under <strong>Your data</strong>. A stable 1.0 is being worked on, and reports of what breaks are welcome.</p>' : '') +
       '<p>A simple, private way to see where your money goes. Free and open source, under the MIT licence.</p>' +
       '<ul class="plain"><li><strong>Local.</strong> Your data lives in a folder on this computer and nowhere else.</li><li><strong>Yours.</strong> Bank connections use your own Plaid keys; the AI is whichever provider you pick, or none.</li><li><strong>Open.</strong> Read the code, change it, or report a problem on GitHub.</li></ul>' +
       '<p>' + link('https://github.com/nitish20899/' + a.repo, 'Project page on GitHub') + '</p></div>';

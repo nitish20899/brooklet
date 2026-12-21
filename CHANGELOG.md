@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.2.0
+## 0.2.0 (beta)
 
-Rewritten in Rust, with a look of its own.
+The first public version, and a beta: it works, it is young, and a stable 1.0 is being worked on. Rewritten in Rust, with a look of its own.
 
 - **Smaller and quicker.** The server is now a Rust program and the window is Tauri, using the web view already on your computer, in place of Node.js and Electron. Your data folder is the same one, so everything carries over
 - **A guide for first run.** Getting free Plaid keys and connecting a bank, step by step, with the keys checked before you reach your bank's page

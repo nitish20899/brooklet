@@ -96,8 +96,26 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           find apps -type f
+          version="${GITHUB_REF_NAME#v}"
+          title="Brooklet $version"
+          {
+            # Versions before 1.0 are betas, and say so.
+            case "$version" in 0.*)
+              title="$title (beta)"
+              echo "**Brooklet is in beta.** It works, but it is young: expect rough edges, and save a backup of your data now and then (Settings > Your data). A stable 1.0 is being worked on, and reports of what breaks are very welcome."
+              echo
+            esac
+            echo "**Which file?**"
+            echo
+            echo "- Mac with Apple silicon (M1 and later): \`Brooklet_${version}_aarch64.dmg\`"
+            echo "- Mac with an Intel chip: \`Brooklet_${version}_x64.dmg\`"
+            echo "- Windows 10 or 11: \`Brooklet_${version}_x64-setup.exe\`"
+            echo
+            echo "The downloads are not yet signed with a paid certificate, so your computer warns you the first time. The [README](https://github.com/$GITHUB_REPOSITORY#install) shows how to open the app anyway, and [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md) lists what is in this version."
+          } > notes.md
+          cat notes.md
           gh release create "$GITHUB_REF_NAME" $(find apps -type f \( -name '*.dmg' -o -name '*.exe' \)) \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
-            --title "Brooklet ${GITHUB_REF_NAME#v}" \
-            --notes "See CHANGELOG.md for what is in this version, and the README for how to open the app the first time (the downloads are not yet signed with a paid certificate)."
+            --title "$title" \
+            --notes-file notes.md

@@ -67,6 +67,8 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-family: var(--display); font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
 .brand:hover { text-decoration: none; }
 .brand svg { border-radius: 7px; flex: none; box-shadow: 0 0 0 1px var(--line); }
+/* Brooklet is in beta until 1.0: a small tag beside the name, and a note above the downloads. */
+.beta { display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-family: var(--font); font-size: 11px; line-height: 1; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
 .nav-links { display: flex; gap: 26px; margin-left: 14px; font-size: 14.5px; }
 .nav-links a { color: var(--ink-2); }
 .nav-links a:hover { color: var(--ink); text-decoration: none; }
@@ -120,7 +122,9 @@ code { font-family: var(--mono); font-size: 0.88em; }
 .stream-table th, .stream-table td { padding: 7px 0; border-top: 1px solid var(--line); text-align: right; font-weight: 400; }
 .stream-table th:first-child { text-align: left; }
 .stream-table thead th { color: var(--muted); font-size: 13px; border-top: 0; }
-.stream.is-live .stream-table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Once the chart is drawn the table stays for screen readers only. It sits in a box of its own, because a
+   table by itself ignores a width of 1px and would widen the page on small phones. */
+.stream.is-live .stream-data { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .flow { cursor: default; }
 .flow:focus-visible { outline: none; }
@@ -225,6 +229,9 @@ svg.has-pick .flow.is-pick .ribbon { opacity: calc(var(--ribbon) * 1.7); }
 .pill.solid { background: var(--accent); color: var(--accent-ink); }
 
 /* ---------- download ---------- */
+.beta-note { display: flex; align-items: flex-start; gap: 12px; max-width: 46em; margin: -14px 0 30px; padding: 14px 16px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 15.5px; line-height: 1.5; color: var(--ink-2); }
+.beta-note .beta { margin-top: 2px; background: var(--accent); color: var(--accent-ink); }
+.beta-note strong { color: var(--ink); }
 .files { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .files li { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 0; border-bottom: 1px solid var(--line); }
 .files div { display: flex; flex-direction: column; min-width: 0; }
@@ -297,6 +304,20 @@ html:not(.js) .seg, html:not(.js) .theme, html:not(.js) .stream figcaption { dis
   .flow.first text { font-size: 13px; }
 }
 
+/* The top bar on the narrowest phones: closer together, and under 350px the theme switch gives way
+   (the page follows the phone's own light or dark setting anyway). */
+@media (max-width: 420px) {
+  .stream-head { flex-wrap: wrap; }
+  .seg button { padding: 0 10px; }
+  .nav-row { gap: 12px; }
+  .nav-end { gap: 4px; }
+  .brand { gap: 8px; }
+  .beta-note { flex-direction: column; gap: 8px; }
+  .beta-note .beta { margin-top: 0; align-self: flex-start; }
+}
+@media (max-width: 350px) {
+  .theme { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }

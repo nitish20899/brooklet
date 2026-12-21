@@ -31,7 +31,7 @@
 
 <header class="nav">
   <div class="wrap nav-row">
-    <a class="brand" href="#top" aria-label="Brooklet, top of the page"><svg width="26" height="26" aria-hidden="true"><use href="#mark"/></svg><span>Brooklet</span></a>
+    <a class="brand" href="#top" aria-label="Brooklet, in beta. Top of the page"><svg width="26" height="26" aria-hidden="true"><use href="#mark"/></svg><span>Brooklet</span><span class="beta">Beta</span></a>
     <nav class="nav-links" aria-label="On this page">
       <a href="#tour">A look around</a>
       <a href="#privacy">Privacy</a>
@@ -74,21 +74,23 @@
       </div>
       <div class="stream-plot" id="stream-plot">
         <!-- Drawn by site.js. Without scripts, the table below is the chart. -->
-        <table class="stream-table" id="stream-table">
-          <caption>Where a made-up December's income of $5,592.40 went</caption>
-          <thead><tr><th scope="col">Where it went</th><th scope="col">Amount</th><th scope="col">Share of income</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Left over</th><td>$2,800.26</td><td>50.1%</td></tr>
-            <tr><th scope="row">Housing</th><td>$1,850.00</td><td>33.1%</td></tr>
-            <tr><th scope="row">Food &amp; Dining</th><td>$296.59</td><td>5.3%</td></tr>
-            <tr><th scope="row">Bills &amp; Utilities</th><td>$189.72</td><td>3.4%</td></tr>
-            <tr><th scope="row">Auto &amp; Transport</th><td>$136.71</td><td>2.4%</td></tr>
-            <tr><th scope="row">Shopping</th><td>$127.20</td><td>2.3%</td></tr>
-            <tr><th scope="row">Other</th><td>$95.00</td><td>1.7%</td></tr>
-            <tr><th scope="row">Travel &amp; Lifestyle</th><td>$57.92</td><td>1.0%</td></tr>
-            <tr><th scope="row">Health &amp; Wellness</th><td>$39.00</td><td>0.7%</td></tr>
-          </tbody>
-        </table>
+        <div class="stream-data">
+          <table class="stream-table" id="stream-table">
+            <caption>Where a made-up December's income of $5,592.40 went</caption>
+            <thead><tr><th scope="col">Where it went</th><th scope="col">Amount</th><th scope="col">Share of income</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Left over</th><td>$2,800.26</td><td>50.1%</td></tr>
+              <tr><th scope="row">Housing</th><td>$1,850.00</td><td>33.1%</td></tr>
+              <tr><th scope="row">Food &amp; Dining</th><td>$296.59</td><td>5.3%</td></tr>
+              <tr><th scope="row">Bills &amp; Utilities</th><td>$189.72</td><td>3.4%</td></tr>
+              <tr><th scope="row">Auto &amp; Transport</th><td>$136.71</td><td>2.4%</td></tr>
+              <tr><th scope="row">Shopping</th><td>$127.20</td><td>2.3%</td></tr>
+              <tr><th scope="row">Other</th><td>$95.00</td><td>1.7%</td></tr>
+              <tr><th scope="row">Travel &amp; Lifestyle</th><td>$57.92</td><td>1.0%</td></tr>
+              <tr><th scope="row">Health &amp; Wellness</th><td>$39.00</td><td>0.7%</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
       <figcaption id="stream-note" aria-live="polite">A made-up month. Point at a stream to follow it.</figcaption>
     </figure>
@@ -261,6 +263,8 @@
       <h2>Get Brooklet</h2>
       <p id="release-line">Pick the file for your computer. Installing takes about a minute.</p>
     </div>
+
+    <p class="beta-note"><span class="beta">Beta</span><span><strong>Brooklet does everything on this page, but it is young.</strong> Expect rough edges, and back up your data now and then (Settings &gt; Your data). A stable 1.0 is being worked on, and <a href="https://github.com/nitish20899/brooklet/issues">every report helps</a>.</span></p>
 
     <ul class="files">
       <li>

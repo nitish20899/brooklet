@@ -303,7 +303,8 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').match
       if (!release || !Array.isArray(release.assets)) return;
       assets = release.assets;
       const version = String(release.tag_name || '').replace(/^v/, '');
-      if (line && version) line.textContent = `Version ${version}. Pick the file for your computer. Installing takes about a minute.`;
+      // Versions before 1.0 are betas, and say so.
+      if (line && version) line.textContent = `Version ${version}${/^0\./.test(version) ? ', a beta' : ''}. Pick the file for your computer. Installing takes about a minute.`;
       paint();
     })
     .catch(() => {});
