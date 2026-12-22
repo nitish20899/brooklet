@@ -2,6 +2,8 @@
 
 ## Not released yet
 
+- **Ready to be signed.** Releases are now built so that Apple and Microsoft signatures go on every part of the download as soon as there are certificates for them ([how](docs/signing.md)), and each finished package is opened, installed, started and removed again before it can be released
+- Each release lists the fingerprints of its files, and carries a public record that they were built from this repository, which anyone can check
 - **Edit any part of a transaction.** Click it in the list to change its name, category, date, amount, whether it was money in or out, and its currency, or to delete it. A name and category can be for every transaction from that merchant, new ones included. What the bank sent is kept, so each change can be put back
 - **Paid in another currency?** Pick it, and say what it came to in your own, which is what your totals use. The next time, the app fills that in from your last rate. It never looks rates up online
 - **Changes to a pending purchase stay with it.** Before, a new date or category was lost when the purchase settled, because the bank then gives it a new number

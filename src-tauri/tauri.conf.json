@@ -23,6 +23,9 @@
       "icons/icon.ico"
     ],
     "category": "Finance",
+    "publisher": "Brooklet contributors",
+    "homepage": "https://nitish20899.github.io/brooklet/",
+    "license": "MIT",
     "copyright": "Copyright © 2026 Brooklet contributors",
     "shortDescription": "A simple, private, local-first personal finance app.",
     "longDescription": "Brooklet draws your income and spending as one picture, keeps budgets, and answers questions about your money. Everything stays on your computer.",

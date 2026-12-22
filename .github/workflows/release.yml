@@ -2,20 +2,35 @@ name: Release
 
 # Pushing a tag like v0.2.0 builds the Mac and Windows apps and puts them on a draft release for that
 # version. Nothing is public until the draft is checked and published by hand.
+#
+# Started by hand (Actions > Release > Run workflow) it is a trial: the same packages and the same checks,
+# but no release. Until there is a Windows certificate, a trial signs with a throwaway one, to prove that
+# every part of the installer gets signed.
+#
+# Signing switches itself on when the keys are there. docs/signing.md says how to get them and where they go.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  # One exact version, since this program handles the signing keys.
+  TAURI_CLI: "@tauri-apps/cli@2.13.1"
 
+# Actions are pinned to exact commits, and nothing is taken from a cache: what gets signed here is built
+# from this repository and Cargo.lock alone.
 jobs:
   build:
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    environment: release # the signing keys belong to this environment, out of reach of every other workflow
+    permissions:
+      contents: read
+      id-token: write # lets Azure recognise this workflow, so no Azure password is stored anywhere
     strategy:
       fail-fast: false
       matrix:
@@ -23,30 +38,27 @@ jobs:
           - name: Mac (Apple silicon)
             os: macos-latest
             target: aarch64-apple-darwin
-            bundles: app,dmg
           - name: Mac (Intel)
             os: macos-latest
             target: x86_64-apple-darwin
-            bundles: app,dmg
           - name: Windows
             os: windows-latest
             target: x86_64-pc-windows-msvc
-            bundles: nsis
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            .
-            src-tauri
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: The tag must match the version of the app
-        shell: bash
+        if: github.ref_type == 'tag'
         run: test "v$(node -p "require('./src-tauri/tauri.conf.json').version")" = "$GITHUB_REF_NAME"
       # The tests run on the machine's own kind of processor, so once per system is enough: the Intel Mac
       # build, made on the same Apple silicon machine, skips them.
@@ -56,23 +68,104 @@ jobs:
       - name: End-to-end tests
         if: matrix.target != 'x86_64-apple-darwin'
         run: npm test
-      - name: Build the app
-        # No paid signing certificate yet: the Mac app gets a local (ad-hoc) signature only.
-        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
-      - name: Check that the packaged app starts
-        # The Intel build cannot run on the Apple silicon machine that builds it without Rosetta, so only
-        # the builds for this machine's own kind are started.
-        if: matrix.target != 'x86_64-apple-darwin'
-        shell: bash
+
+      # Compiling runs code from every library the app uses, so it is done before any key is within reach.
+      - name: Compile the app
+        run: npx --yes "$TAURI_CLI" build --target ${{ matrix.target }} --no-bundle
+
+      # ---------- Mac ----------
+
+      - name: Package, sign and notarize (Mac)
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            npm run smoke -- "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Brooklet.app/Contents/MacOS/Brooklet"
+          if [ -z "$CERTIFICATE" ]; then
+            echo "::notice::No Apple certificate yet, so this Mac app gets a local (ad-hoc) signature only."
           else
-            npm run smoke -- "src-tauri/target/${{ matrix.target }}/release/Brooklet.exe"
+            for name in CERTIFICATE_PASSWORD API_ISSUER API_KEY_ID API_KEY_P8; do
+              [ -n "${!name}" ] || { echo "::error::There is an Apple certificate, but APPLE_$name is missing. See docs/signing.md."; exit 1; }
+            done
+            export APPLE_CERTIFICATE="$CERTIFICATE" APPLE_CERTIFICATE_PASSWORD="$CERTIFICATE_PASSWORD"
+            export APPLE_SIGNING_IDENTITY="Developer ID Application"
+            export APPLE_API_ISSUER="$API_ISSUER" APPLE_API_KEY="$API_KEY_ID" APPLE_API_KEY_PATH="$RUNNER_TEMP/notary-key.p8"
+            trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+            (umask 077 && printf '%s\n' "$API_KEY_P8" > "$APPLE_API_KEY_PATH")
           fi
-      - uses: actions/upload-artifact@v7
+          # This signs the app, has Apple check it, and attaches Apple's approval, then makes the disk image.
+          npx --yes "$TAURI_CLI" bundle --target ${{ matrix.target }} --bundles app,dmg
+          if [ -n "$CERTIFICATE" ]; then
+            # The disk image is what people open first, and it needs an approval of its own.
+            dmg=$(ls src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+            xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --timeout 45m
+            xcrun stapler staple "$dmg"
+          fi
+
+      # ---------- Windows ----------
+
+      - name: The .NET version Microsoft's signing plug-in needs
+        if: runner.os == 'Windows' && vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
-          name: apps-${{ matrix.target }}
+          dotnet-version: 8.0.x
+      - name: Get signing ready (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          PROFILE_NAME: ${{ vars.AZURE_SIGNING_PROFILE }}
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $set = @{}
+          if ($env:ACCOUNT) {
+            if (-not $env:PROFILE_NAME -or -not $env:ENDPOINT) { throw 'AZURE_SIGNING_ACCOUNT is set, but AZURE_SIGNING_PROFILE or AZURE_SIGNING_ENDPOINT is missing. See docs/signing.md.' }
+            nuget install Microsoft.ArtifactSigning.Client -Version 1.0.151 -Source https://api.nuget.org/v3/index.json -OutputDirectory "$env:RUNNER_TEMP\signing" -ExcludeVersion
+            if ($LASTEXITCODE) { throw 'The signing plug-in could not be fetched.' }
+            $set.SIGN_DLIB = (Get-ChildItem "$env:RUNNER_TEMP\signing" -Recurse -Filter Azure.CodeSigning.Dlib.dll | Where-Object FullName -like '*\x64\*' | Select-Object -First 1).FullName
+            if (-not $set.SIGN_DLIB) { throw 'The signing plug-in is not where it was expected.' }
+            $set.SIGN_METADATA = "$env:RUNNER_TEMP\signing\metadata.json"
+            @{ Endpoint = $env:ENDPOINT; CodeSigningAccountName = $env:ACCOUNT; CertificateProfileName = $env:PROFILE_NAME } | ConvertTo-Json | Set-Content $set.SIGN_METADATA
+            $set.SIGNED = '--signed'
+          } elseif ($env:GITHUB_REF_TYPE -ne 'tag') {
+            Write-Output '::notice::No Windows certificate yet, so this trial build signs with a throwaway one. Do not hand it out.'
+            $set.SIGN_TEST_THUMBPRINT = (New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Brooklet trial build' -CertStoreLocation Cert:\CurrentUser\My).Thumbprint
+            $set.SIGNED = '--test-signed'
+          } else {
+            Write-Output '::notice::No Windows certificate yet, so this installer is not signed.'
+          }
+          if ($set.SIGNED) {
+            $set.SIGNTOOL = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1).FullName
+            $set.SIGNING_CONFIG = "$env:RUNNER_TEMP\signing.json"
+            $script = "$env:GITHUB_WORKSPACE/packaging/sign-windows.js".Replace('\', '/')
+            @{ bundle = @{ windows = @{ signCommand = @{ cmd = 'node'; args = @($script, '%1') } } } } | ConvertTo-Json -Depth 9 | Set-Content $set.SIGNING_CONFIG
+          }
+          $set.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Add-Content $env:GITHUB_ENV
+      # As late as possible: what this grants is only good for a few minutes.
+      - name: Sign in to Azure
+        if: runner.os == 'Windows' && vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Package and sign (Windows)
+        if: runner.os == 'Windows'
+        run: npx --yes "$TAURI_CLI" bundle --target ${{ matrix.target }} --bundles nsis ${SIGNING_CONFIG:+--config "$SIGNING_CONFIG"}
+
+      # ---------- both ----------
+
+      - name: Check the package as macOS and Windows will, and start the app in it
+        env:
+          MAC_SIGNED: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != '' && '--signed' || '' }}
+        run: node packaging/check.js "src-tauri/target/${{ matrix.target }}/release/bundle" $MAC_SIGNED ${SIGNED:-}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ github.ref_type == 'tag' && 'apps' || 'trial' }}-${{ matrix.target }}
           path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
@@ -81,19 +174,33 @@ jobs:
 
   release:
     name: Draft the release
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: apps
           pattern: apps-*
           merge-multiple: true
+      # A public, tamper-proof record that these files were built here, from this commit. Anyone can check a
+      # download against it with: gh attestation verify <file> --repo <this repository>
+      - name: Record where the files came from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: |
+            apps/**/*.dmg
+            apps/**/*.exe
       - name: Create the draft release with the apps attached
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAC_SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          WINDOWS_SIGNED: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
         run: |
           find apps -type f
           version="${GITHUB_REF_NAME#v}"
@@ -111,10 +218,19 @@ jobs:
             echo "- Mac with an Intel chip: \`Brooklet_${version}_x64.dmg\`"
             echo "- Windows 10 or 11: \`Brooklet_${version}_x64-setup.exe\`"
             echo
-            echo "The downloads are not yet signed with a paid certificate, so your computer warns you the first time. The [README](https://github.com/$GITHUB_REPOSITORY#install) shows how to open the app anyway, and [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md) lists what is in this version."
+            how="The [README](https://github.com/$GITHUB_REPOSITORY#install) shows how to open the app anyway."
+            case "$MAC_SIGNED $WINDOWS_SIGNED" in
+              "true true") echo "Both apps are signed, and Apple has checked the Mac one. Windows may still show a blue box for a new release until enough people have installed it: click **More info**, then **Run anyway**." ;;
+              "true false") echo "The Mac apps are signed and checked by Apple. The Windows one is not signed yet, so Windows warns you the first time. $how" ;;
+              "false true") echo "The Windows app is signed. The Mac apps are not yet, so macOS warns you the first time. $how" ;;
+              *) echo "The downloads are not yet signed with a paid certificate, so your computer warns you the first time. $how" ;;
+            esac
+            echo
+            echo "[CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md) lists what is in this version. \`SHA256SUMS.txt\` holds the fingerprint of each file, and \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\` proves it was built from this repository."
           } > notes.md
           cat notes.md
-          gh release create "$GITHUB_REF_NAME" $(find apps -type f \( -name '*.dmg' -o -name '*.exe' \)) \
+          (cd apps && find . -mindepth 2 -type f \( -name '*.dmg' -o -name '*.exe' \) -exec mv -n {} . \; && sha256sum *.dmg *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" apps/*.dmg apps/*.exe apps/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
             --title "$title" \

@@ -18,6 +18,10 @@ Please do not open a public issue for a security problem. Use **Security > Repor
 - Other programs running as you on the same computer. They can read the data folder, as they can read your other files. Use your operating system's disk encryption and a locked account.
 - A stolen backup file. Backups contain your transactions and your bank connection tokens.
 
+## Checking a download
+
+Releases after 0.2.0 come with `SHA256SUMS.txt` and a record, kept by GitHub, of the commit each file was built from. With the [GitHub command-line tool](https://cli.github.com), `gh attestation verify <file> --repo nitish20899/brooklet` tells you whether a file really came from this repository's release build.
+
 ## Unsigned builds
 
 The Mac and Windows downloads are not yet signed with a paid developer certificate, which is why your system warns you the first time. If you would rather not trust a download, build the app yourself from the source; the [README](README.md#build-it-yourself) has the two commands.

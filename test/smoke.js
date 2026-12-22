@@ -35,5 +35,6 @@ child.on('exit', code => {
   console.log(out.split('\n').filter(l => /SMOKE|running|Timed out|rror/.test(l)).join('\n'));
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(ok && made ? 'The app starts.' : 'The app did not start properly.' + (ok && !made ? ' (It did not use the throwaway folder.)' : ''));
+  if (code === 0 && !/SMOKE/.test(out)) console.log('It closed at once without a word: a Brooklet that is already open does that. Close it and try again.');
   process.exit(ok && made ? 0 : 1);
 });

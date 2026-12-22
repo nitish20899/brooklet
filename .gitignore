@@ -16,3 +16,9 @@ ai-login.sh
 
 # What cargo builds.
 target/
+
+# Signing keys never belong in the repository
+*.p12
+*.pfx
+*.p8
+*.cer
