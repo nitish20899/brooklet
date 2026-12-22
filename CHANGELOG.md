@@ -1,5 +1,20 @@
 # Changelog
 
+## Not released yet
+
+- **Edit any part of a transaction.** Click it in the list to change its name, category, date, amount, whether it was money in or out, and its currency, or to delete it. A name and category can be for every transaction from that merchant, new ones included. What the bank sent is kept, so each change can be put back
+- **Paid in another currency?** Pick it, and say what it came to in your own, which is what your totals use. The next time, the app fills that in from your last rate. It never looks rates up online
+- **Changes to a pending purchase stay with it.** Before, a new date or category was lost when the purchase settled, because the bank then gives it a new number
+- The assistant can propose a new name and a corrected amount as well, and you approve them like any other change
+- **A welcome for new people.** The first time you open the app it takes the whole window: what Brooklet does, a picture of a made-up month, and the four things that set it apart, said up front (your data stays on this computer, the AI can run locally, banks connect through your own Plaid account, and it is built in Rust so it stays light). **Get started** leads to the ways in (connect a bank, import a file, or look around with the sample), and the bank guide follows from there. It is shown once; after that an empty app goes straight to the ways in
+- **Setting up asks about AI.** Once your first transactions are in, the guide asks whether you would like to use AI, and whose: a model on this computer (it says so if Ollama or LM Studio is already running) or a cloud provider with your own key. It checks the connection on the spot, says what would leave your computer, and takes no for an answer. If you were here before this version and never chose, one line on the cash flow page asks once
+- **It shows what the AI can do** before asking: answer questions, make edits, set up rules, set budgets, each with an example of what to say
+- **Then it asks about budgets.** With AI on, it works out a cap for each category from your last two whole months and fills them in for you to change; without it, type your own or start from your averages. Nothing is set until you save, and you can skip it and use the Budgets page later. If your bank is still sending older transactions, it waits for them, or carries on with what is there if you say so
+- **An AI tool found on this computer is offered, not taken.** Before, the Antigravity command-line tool was used without asking when the app found it. Now it is a choice in the list. Where it is already at work, nothing changes
+- **A bank link from Plaid's command-line tool is offered, not taken.** Before, a link the tool held was picked up the moment the app first started. Now the app says it found one and waits for **Use this link**. Where the tool's link is already in use, nothing changes
+- **You are brought back from Plaid.** When you finish connecting a bank, Plaid's page used to stop at "Success!" with no way on. Now its tab closes itself and the app carries on; in the desktop app, the window comes to the front
+- **Restore a backup** and **Settings** can be reached from the welcome, for anyone moving from another computer
+
 ## 0.2.0 (beta)
 
 The first public version, and a beta: it works, it is young, and a stable 1.0 is being worked on. Rewritten in Rust, with a look of its own.

@@ -347,12 +347,14 @@ impl Core {
             let edits = self.store.map("edits.json")?;
             let mut examples: Vec<Value> = Vec::new();
             let mut count = 0;
+            let overlay = self.overlay()?;
             for t in self.store.map("transactions.json")?.values() {
-                if is_deleted(&edits, t) || hit.find(t).is_none() {
+                let now = overlay.shown(t);
+                if is_deleted(&edits, t) || hit.find(&now).is_none() {
                     continue;
                 }
                 count += 1;
-                let name = js::get(t, "name").cloned().unwrap_or(Value::Null);
+                let name = js::get(&now, "name").cloned().unwrap_or(Value::Null);
                 if examples.len() < 5 && !examples.contains(&name) {
                     examples.push(name);
                 }
@@ -479,6 +481,17 @@ impl Core {
                 }
                 "set_date" => {
                     self.set_date(js::get(a, "id"), js::get(a, "date"))?;
+                    changed += 1;
+                }
+                "rename" => {
+                    changed += count(self.edit_transaction(
+                        &json!({ "id": a["id"], "name": a["name"], "all": a["all"] }),
+                    )?);
+                }
+                "set_amount" => {
+                    let paid = js::number(js::get(a, "amount"));
+                    let amount = if a["money"] == "in" { paid } else { -paid };
+                    self.edit_transaction(&json!({ "id": a["id"], "amount": js::num(amount) }))?;
                     changed += 1;
                 }
                 "delete" => {

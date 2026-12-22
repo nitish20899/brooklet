@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::ai::util::fail;
 use crate::ai::{self, Answer, Ask, Turn};
 use crate::app::App;
-use crate::budgets::CatSpend;
+use crate::budgets::{self, CatSpend};
 use crate::categories::{self, Category};
 use crate::data::{Data, Tx};
 use crate::error::{Fail, Res};
@@ -236,7 +236,7 @@ pub struct BudgetAsk {
 }
 
 /// Monthly caps worked out from the month-by-month category totals. Only those totals are sent: no
-/// merchants and no single transactions.
+/// merchants and no single transactions. `months` in the body asks for only that many of the latest months.
 pub fn prepare_budgets(
     available: bool,
     custom: &Custom,
@@ -248,11 +248,21 @@ pub fn prepare_budgets(
         data,
         "budgets are suggested from your own spending.",
     )?;
+    let wanted = js::number(js::get(body, "months"));
+    let months = if wanted >= 1.0 {
+        data.spending.last(wanted.min(240.0) as usize)
+    } else {
+        data.spending.months.clone()
+    };
     let rows: Vec<&CatSpend> = data
         .spending
         .cats
         .iter()
-        .filter(|c| c.months.values().any(|v| *v > 0.004))
+        .filter(|c| {
+            months
+                .iter()
+                .any(|m| c.months.get(&m.key).is_some_and(|v| *v > 0.004))
+        })
         .collect();
     if rows.is_empty() {
         return Err(Fail::new(
@@ -260,7 +270,7 @@ pub fn prepare_budgets(
             "There is no spending to base a budget on yet.",
         ));
     }
-    let (system, messages) = build_budget_prompt(data, &rows, custom);
+    let (system, messages) = build_budget_prompt(data, &months, &rows, custom);
     Ok(BudgetAsk {
         ask: Ask {
             system,
@@ -635,6 +645,8 @@ pub fn build_prompt(book: &Book<'_>, messages: &[Turn], custom: &Custom) -> (Str
     );
     lines.push(r#" {"type":"create_rule","text":"corner shop","when":"out","category":"FOOD_AND_DRINK_GROCERIES"},"#.to_string());
     lines.push(r#" {"type":"set_date","id":"t4","date":"2026-11-30"},"#.to_string());
+    lines.push(r#" {"type":"rename","id":"t5","name":"Corner Shop","all":false},"#.to_string());
+    lines.push(r#" {"type":"set_amount","id":"t6","amount":42.50,"money":"out"},"#.to_string());
     lines.push(r#" {"type":"delete","ids":["t7"]},"#.to_string());
     lines.push(
         r#" {"type":"set_budget","category":"FOOD_AND_DRINK_GROCERIES","amount":400},"#.to_string(),
@@ -642,7 +654,7 @@ pub fn build_prompt(book: &Book<'_>, messages: &[Turn], custom: &Custom) -> (Str
     lines.push(r#" {"type":"remove_budget","category":"TRAVEL_FLIGHTS"}]"#.to_string());
     lines.push("```".to_string());
     lines.push(format!(
-        "set_category changes only the listed transactions; set_category_for_merchant changes every transaction from the same merchant as that one, now and in future. create_category adds a category of the user's own to one of the groups (a group id from the list); in the same block, later entries may use its name as their \"category\". Only create one when no existing category fits. create_rule files every transaction whose description contains that text, now and in future (\"when\" is \"out\" for money out only, \"in\" for money in only, \"any\" for both): use it when the user asks for a rule, or says a kind of description should always go somewhere. set_budget sets the monthly cap, in {}, for one spending category (not income, not transfers); remove_budget takes a cap away. When the user asks you to suggest or set budgets, base each cap on what they really spend in a typical whole month and propose them as set_budget entries. Use category codes from the list, ids from the table, dates as YYYY-MM-DD. Only include changes the user asked for; leave the block out when there are none.",
+        "set_category changes only the listed transactions; set_category_for_merchant changes every transaction from the same merchant as that one, now and in future. create_category adds a category of the user's own to one of the groups (a group id from the list); in the same block, later entries may use its name as their \"category\". Only create one when no existing category fits. create_rule files every transaction whose description contains that text, now and in future (\"when\" is \"out\" for money out only, \"in\" for money in only, \"any\" for both): use it when the user asks for a rule, or says a kind of description should always go somewhere. rename gives a transaction another name; with \"all\": true, every transaction from the same merchant, now and in future. set_amount corrects what one transaction came to, in {0}, as a positive number (\"money\" is \"out\" or \"in\"). set_budget sets the monthly cap, in {0}, for one spending category (not income, not transfers); remove_budget takes a cap away. When the user asks you to suggest or set budgets, base each cap on what they really spend in a typical whole month and propose them as set_budget entries. Use category codes from the list, ids from the table, dates as YYYY-MM-DD. Only include changes the user asked for; leave the block out when there are none.",
         data.currency
     ));
 
@@ -689,13 +701,13 @@ pub fn pull_json(reply: &str, tag: &str) -> Option<Vec<Value>> {
 
 pub fn build_budget_prompt(
     data: &Data,
+    months: &[budgets::Month],
     rows: &[&CatSpend],
     custom: &Custom,
 ) -> (String, Vec<Turn>) {
     let sp = &data.spending;
     let mine = js::trim(&custom.budgets);
-    let head: Vec<String> = sp
-        .months
+    let head: Vec<String> = months
         .iter()
         .map(|m| format!("{}{}", m.key, if m.partial { "*" } else { "" }))
         .collect();
@@ -724,7 +736,7 @@ pub fn build_budget_prompt(
     lines.push(String::new());
     lines.push(format!("INCOME BY MONTH ({})", head.join(" | ")));
     lines.push(
-        sp.months
+        months
             .iter()
             .map(|m| money(sp.income.months.get(&m.key).copied().unwrap_or(0.0)))
             .collect::<Vec<_>>()
@@ -736,7 +748,13 @@ pub fn build_budget_prompt(
         head.join(" | ")
     ));
     let mut sorted: Vec<&CatSpend> = rows.to_vec();
-    sorted.sort_by(|a, b| b.avg.total_cmp(&a.avg));
+    let over = |c: &CatSpend| -> f64 {
+        months
+            .iter()
+            .filter_map(|m| c.months.get(&m.key))
+            .sum::<f64>()
+    };
+    sorted.sort_by(|a, b| over(b).total_cmp(&over(a)));
     for c in sorted {
         let mut cells = vec![
             c.code.clone(),
@@ -744,7 +762,7 @@ pub fn build_budget_prompt(
             group_label(&c.group).unwrap_or(&c.group).to_string(),
         ];
         cells.extend(
-            sp.months
+            months
                 .iter()
                 .map(|m| money(c.months.get(&m.key).copied().unwrap_or(0.0))),
         );
@@ -1030,6 +1048,8 @@ pub fn check_actions(
         .to_string()
     };
 
+    let new_name = |a: &Value| js::tidy(js::get(a, "name"), 140);
+
     let mut actions: Vec<Value> = Vec::new();
     let mut skipped = 0;
     for a in list.iter().take(200) {
@@ -1116,6 +1136,41 @@ pub fn check_actions(
                 );
                 let t = by_id[one.as_str()];
                 actions.push(json!({ "type": "set_date", "id": one, "date": date, "summary": format!("Move {} ({}) to {date}", t.name, t.date) }));
+            }
+            "rename" if one.is_some() && !new_name(a).is_empty() => {
+                let (one, name) = (one.expect("checked above"), new_name(a));
+                let t = by_id[one.as_str()];
+                let every = js::at(a, "all").as_bool() == Some(true);
+                let what = if every {
+                    format!("every transaction from {}", t.name)
+                } else {
+                    format!("{} ({})", t.name, t.date)
+                };
+                actions.push(json!({ "type": "rename", "id": one, "name": name, "all": every, "summary": format!("Rename {what} to “{name}”") }));
+            }
+            "set_amount"
+                if one.is_some() && {
+                    let n = js::round2(js::number(js::get(a, "amount")).abs());
+                    n.is_finite() && n > 0.0 && n <= 100_000_000.0
+                } =>
+            {
+                let one = one.expect("checked above");
+                let t = by_id[one.as_str()];
+                // Which way it went stays as it was, unless the change says otherwise.
+                let money_in = match js::at(a, "money").as_str() {
+                    Some("in") => true,
+                    Some("out") => false,
+                    _ => t.amount > 0.0,
+                };
+                let paid = js::round2(js::number(js::get(a, "amount")).abs());
+                let turned = if money_in == (t.amount > 0.0) {
+                    ""
+                } else if money_in {
+                    ", as money in"
+                } else {
+                    ", as money out"
+                };
+                actions.push(json!({ "type": "set_amount", "id": one, "amount": js::num(paid), "money": if money_in { "in" } else { "out" }, "summary": format!("Change {} ({}) from {} to {}{turned}", t.name, t.date, dollars(t.amount.abs()), dollars(paid)) }));
             }
             "delete" if !ids.is_empty() => {
                 actions.push(json!({ "type": "delete", "ids": ids, "summary": format!("Delete {} from the app ({})", count(ids.len()), names(&ids)) }));

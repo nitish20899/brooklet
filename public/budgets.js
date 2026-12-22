@@ -136,21 +136,12 @@
     } catch (e) { app.notice(esc(e.message), true); paint(); }
   }
 
-  // A tidy cap just above an average: the next 5 under $100, the next 10 under $1,000, the next 50 above.
-  const roundUp = v => { const step = v < 100 ? 5 : v < 1000 ? 10 : 50; return Math.ceil((v - 0.004) / step) * step; };
-
   async function suggest() {
     if (asking) { asking.abort(); return; }
     asking = new AbortController();
     paint();
     try {
-      const res = await fetch('/api/ai/budgets', {
-        method: 'POST', signal: asking.signal,
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'local-app' },
-        body: JSON.stringify({})
-      });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error || 'The suggestion failed (' + res.status + ').');
+      const j = await app.suggestBudgets({}, asking.signal);
       ideas = { map: {}, advice: j.advice, meta: [j.model || 'default model', j.seconds ? Math.round(j.seconds) + ' s' : ''].filter(Boolean).join(' · ') };
       j.suggestions.forEach(x => { ideas.map[x.code] = { amount: x.amount, why: x.why }; });
     } catch (e) {
@@ -188,7 +179,7 @@
   $('bSuggest').addEventListener('click', suggest);
   $('bFill').addEventListener('click', () => {
     const caps = {};
-    rows().filter(r => active(r) && r.cap === null && r.avg > 0.004).forEach(r => { caps[r.code] = roundUp(r.avg); });
+    rows().filter(r => active(r) && r.cap === null && r.avg > 0.004).forEach(r => { caps[r.code] = app.roundUp(r.avg); });
     const n = Object.keys(caps).length;
     if (n) save(caps, 'Set ' + n + (n === 1 ? ' budget' : ' budgets') + ' just above your average month. Change any of them in the list.');
   });

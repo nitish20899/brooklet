@@ -22,9 +22,17 @@ const PORT: u16 = 47610;
 const SMOKE_DIR: &str = "BROOKLET_SMOKE_DIR";
 const SMOKE_WAIT: Duration = Duration::from_millis(1200);
 
-/// What the server may ask of the desktop: open a web page in the browser, and save a file where the
-/// person chooses.
+/// What the server may ask of the desktop: open a web page in the browser, save a file where the person
+/// chooses, and come back to the front when they are done in the browser.
 struct Shell(AppHandle);
+
+fn bring_to_front(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
 
 impl brooklet::Desktop for Shell {
     fn open_url(&self, url: &str) -> Result<(), String> {
@@ -49,6 +57,10 @@ impl brooklet::Desktop for Shell {
         std::fs::write(&path, contents).map_err(|e| format!("The file could not be saved: {e}"))?;
         Ok(Some(path))
     }
+
+    fn come_forward(&self) {
+        bring_to_front(&self.0);
+    }
 }
 
 /// An http or https address, or nothing.
@@ -63,11 +75,7 @@ fn main() {
     tauri::Builder::default()
         // Opening the app a second time brings the window that is already open to the front.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            bring_to_front(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())

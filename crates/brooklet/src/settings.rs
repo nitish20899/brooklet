@@ -54,9 +54,14 @@ impl Core {
     /// What the AI engine needs to know about the provider chosen in Settings. Each provider keeps its own
     /// address and model choices, so switching back and forth loses nothing.
     pub fn ai_settings(&self) -> Res<Saved> {
+        self.ai_settings_for(None)
+    }
+
+    /// The same for a provider that need not be the chosen one.
+    pub fn ai_settings_for(&self, id: Option<&str>) -> Res<Saved> {
         let st = self.settings()?;
         let a = st.get("ai").filter(|a| js::truthy(a));
-        let id = text_in(a, "provider");
+        let id = id.unwrap_or_else(|| text_in(a, "provider"));
         let models = a
             .and_then(|a| js::get(a, "models"))
             .and_then(|m| js::get(m, id))
@@ -137,8 +142,11 @@ impl Core {
             }
             st.insert("currency".into(), json!(currency));
         }
-        if let Some(welcomed) = js::at(body, "welcomed").as_bool() {
-            st.insert("welcomed".into(), json!(welcomed));
+        // Set by the setup guide: the welcome has been seen, and AI and budgets have been asked about.
+        for flag in ["welcomed", "aiAsked", "budgetsAsked"] {
+            if let Some(yes) = js::at(body, flag).as_bool() {
+                st.insert(flag.into(), json!(yes));
+            }
         }
 
         if let Some(a) = js::get(body, "ai").filter(|a| js::is_object(Some(a))) {

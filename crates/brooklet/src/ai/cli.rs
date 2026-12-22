@@ -94,6 +94,14 @@ fn newest_in(dir: &Path, depth: usize, best: &mut Option<(PathBuf, std::time::Sy
     }
 }
 
+/// Whether AI_CLI says which tool to use.
+pub fn named() -> bool {
+    std::env::var("AI_CLI").is_ok_and(|set| {
+        let set = js::trim(&set);
+        !set.is_empty() && !set.eq_ignore_ascii_case("off")
+    })
+}
+
 /// Where the tool is: AI_CLI, else the file or folder saved in Settings, else the first "antigravity" or
 /// "agy" on the PATH.
 pub fn find(saved: &str) -> Option<String> {

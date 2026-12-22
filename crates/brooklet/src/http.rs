@@ -167,6 +167,12 @@ async fn answer(app: &Arc<App>, req: Request) -> Res<Response> {
     let path = url.path().to_string();
     let found = if req.method() == Method::GET {
         if let Some((file, kind)) = page(&path) {
+            // Where Plaid sends the person when they are done on its page.
+            if path == "/linked.html"
+                && let Some((_, id)) = url.query_pairs().find(|(name, _)| name == "id")
+            {
+                plaid::come_forward(app, &id).await;
+            }
             return Ok(send(200, file, kind));
         }
         let fresh = url
@@ -191,7 +197,7 @@ async fn answer(app: &Arc<App>, req: Request) -> Res<Response> {
             "/api/ai/budgets" => Some(suggest_budgets(app, body).await?),
             _ => {
                 let app = app.clone();
-                to_the_end(async move { post(&app, &path, body).await }).await?
+                to_the_end(async move { post(&app, &path, body, &host).await }).await?
             }
         }
     } else {
@@ -244,7 +250,7 @@ async fn once(
     .await
 }
 
-async fn post(app: &Arc<App>, path: &str, body: Value) -> Res<Option<Value>> {
+async fn post(app: &Arc<App>, path: &str, body: Value, host: &str) -> Res<Option<Value>> {
     let field = |name: &str| js::get(&body, name).cloned();
     Ok(Some(match path {
         // accounts
@@ -254,7 +260,7 @@ async fn post(app: &Arc<App>, path: &str, body: Value) -> Res<Option<Value>> {
         "/api/desktop/save" => desktop_save(app, &body).await?,
         "/api/link/start" => {
             needs(&body, "item")?;
-            plaid::start_link(app, field("item")).await?
+            plaid::start_link(app, field("item"), host).await?
         }
         "/api/link/check" => {
             needs(&body, "id")?;
@@ -316,6 +322,7 @@ async fn post(app: &Arc<App>, path: &str, body: Value) -> Res<Option<Value>> {
             })
             .await?
         }
+        "/api/edit" => once(app, body, "id", |core, body| core.edit_transaction(body)).await?,
         "/api/set-date" => {
             once(app, body, "id", |core, body| {
                 core.set_date(js::get(body, "id"), js::get(body, "date"))
@@ -362,6 +369,7 @@ async fn post(app: &Arc<App>, path: &str, body: Value) -> Res<Option<Value>> {
             })
             .await?
         }
+        "/api/ai/look" => ai::look(app).await?,
         "/api/ai/apply" => {
             once(app, body, "actions", |core, body| {
                 core.apply_actions(js::get(body, "actions"))

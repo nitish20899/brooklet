@@ -30,7 +30,7 @@ The keys are stored on your computer only, in a file only your user account can 
 
 ## 3. Connect your bank
 
-Press **Connect a bank**. Plaid's own page opens in your web browser. Choose your bank and sign in there; Brooklet never sees your bank password. When you finish, come back to Brooklet: it notices by itself, saves the connection and fetches your transactions.
+Press **Connect a bank**. Plaid's own page opens in your web browser. Choose your bank and sign in there; Brooklet never sees your bank password. When you finish, you are brought back to Brooklet, which saves the connection and fetches your transactions.
 
 Brooklet asks Plaid for up to two years of history. The first batch arrives within seconds; older history can keep arriving for a few minutes.
 
@@ -63,11 +63,12 @@ On the keys step, choose **Test banks** and paste your Plaid **Sandbox** secret 
 | Plaid's page shows no banks, or an error before the list | Pick a use case under **Customize > Link** in the Plaid dashboard. |
 | Your bank is not in the list | Plaid decides which banks are offered. Check that the right countries are ticked; otherwise import a CSV file from that bank. |
 | The page did not open | Your browser blocked the new tab. Brooklet shows a link to open it by hand. |
+| Plaid says **Success!** and stays there | Close that page and go back to Brooklet: your bank is connected. Brooklet normally closes the page, or comes to the front, by itself. |
 | You closed Plaid's page | Nothing was saved. Press **Connect a bank** again. |
 
 ## If you already use Plaid's command-line tool
 
-If Plaid's own `plaid` command-line tool is installed on this computer and already has a bank linked, Brooklet finds that link when it starts and reads transactions through the tool, so there is nothing to connect. The tool keeps the bank's access token to itself. Removing that account in Brooklet only removes it from Brooklet; the link stays in place for the tool. Set `PLAID_CLI=off` in the environment to stop Brooklet looking for the tool.
+If Plaid's own `plaid` command-line tool is installed on this computer and already has a bank linked, Brooklet notices when it starts and offers the link: the welcome, and **Add an account** later on, show **A bank is already linked on this computer** with a **Use this link** button. Nothing is read until you press it. Once you do, Brooklet reads transactions through the tool, so there are no keys to paste and nothing to connect, and any bank you link with the tool afterwards shows up by itself. The tool keeps the bank's access token to itself. Removing that account in Brooklet only removes it from Brooklet; the link stays in place for the tool, and is offered again under **Add an account**. Set `PLAID_CLI=off` in the environment to stop Brooklet looking for the tool.
 
 ## What Plaid costs
 

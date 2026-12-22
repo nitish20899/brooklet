@@ -19,7 +19,7 @@ Everything is in one folder of plain JSON files:
 
 | When | Goes to | What |
 |---|---|---|
-| You connect or sync a bank | Plaid (`plaid.com`) | Your Plaid keys and the connection's token. Plaid sends your transactions back. |
+| You connect or sync a bank | Plaid (`plaid.com`) | Your Plaid keys and the connection's token, and, while you connect a bank, the address of the app on this computer (`http://localhost…` or `http://127.0.0.1…`), so its page can send you back. Plaid sends your transactions back. |
 | You ask the assistant something, ask for budget suggestions, or let it file new merchants | The AI provider you chose | See [what is sent](ai.md#what-is-sent-and-when). With Ollama or LM Studio this stays on your computer. |
 | You turn on **Merchant logos** (off by default) | Each merchant's own website | A request for that site's icon. Nothing about your transactions. |
 | You click a link to a website | Your web browser | Only the link. |

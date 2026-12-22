@@ -69,6 +69,15 @@ function answer(req) {
       { type: 'run_shell', command: 'rm -rf /' }
     ]) + '\n```' };
   }
+  if (last === 'correct the coffee') {
+    return { text: 'Renamed, and the amount put right.\n\n```actions\n' + JSON.stringify([
+      { type: 'rename', id: row('Tim Hortons'), name: 'Coffee <i>run</i>' },
+      { type: 'set_amount', id: row('Tim Hortons'), amount: 9.75 },
+      { type: 'rename', id: row('Tim Hortons'), name: '  ' },
+      { type: 'set_amount', id: row('Tim Hortons'), amount: 0 },
+      { type: 'set_amount', id: 't999', amount: 5 }
+    ]) + '\n```' };
+  }
   if (last === 'always file the corner shop') {
     return { text: 'A rule for the corner shop.\n\n```actions\n' + JSON.stringify([
       { type: 'create_rule', text: ' corner   shop ', when: 'out', category: 'Groceries' },

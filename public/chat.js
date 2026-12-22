@@ -78,7 +78,7 @@
     const nearEnd = stick || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     let html = '';
     if (!st.messages.length && !st.waiting) {
-      html = '<div class="chat-empty"><p>Ask anything about your transactions, or ask for a change, such as a new category, a different date or removing a transaction.</p>' +
+      html = '<div class="chat-empty"><p>Ask anything about your transactions, or ask for a change, such as a new name or category, a different date or amount, or removing a transaction.</p>' +
         TRY.map(t => '<button type="button" class="chat-try" data-try="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>';
     }
     st.messages.forEach((m, i) => {

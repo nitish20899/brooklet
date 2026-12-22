@@ -64,9 +64,25 @@ fn months_json(months: &IndexMap<String, f64>) -> Value {
     )
 }
 
+/// How many months the setup guide looks at when it helps with a first set of budgets.
+const RECENT: usize = 2;
+
 impl Spending {
+    /// The last `n` whole months. Where there are not that many yet, the last `n` of any kind, each still
+    /// marked as whole or not.
+    pub fn last(&self, n: usize) -> Vec<Month> {
+        let whole: Vec<Month> = self.months.iter().filter(|m| !m.partial).cloned().collect();
+        let from = if whole.len() >= n {
+            whole
+        } else {
+            self.months.clone()
+        };
+        from[from.len().saturating_sub(n)..].to_vec()
+    }
+
     pub fn to_json(&self) -> Value {
         json!({
+            "recent": self.last(RECENT).iter().map(|m| json!({ "key": m.key, "partial": m.partial })).collect::<Vec<_>>(),
             "months": self.months.iter().map(|m| json!({ "key": m.key, "partial": m.partial })).collect::<Vec<_>>(),
             "current": self.current,
             "basis": self.basis,
@@ -321,6 +337,36 @@ mod tests {
                 key: "2026-12".into(),
                 partial: true
             }]
+        );
+    }
+
+    #[test]
+    fn the_last_two_months_are_whole_ones_where_there_are_two() {
+        let last = |rows: &[Row<'_>]| -> Vec<(String, bool)> {
+            spending(rows, "2026-12-20")
+                .last(2)
+                .into_iter()
+                .map(|m| (m.key, m.partial))
+                .collect()
+        };
+        let on = |date| row(date, -10.0, "G", "expense");
+        let two = |a: (&str, bool), b: (&str, bool)| vec![(a.0.into(), a.1), (b.0.into(), b.1)];
+        assert_eq!(
+            last(&[on("2026-08-02"), on("2026-12-03")]),
+            two(("2026-10", false), ("2026-11", false))
+        );
+        // Thirty days, which is what a bank sends first: neither month is whole, and both say so.
+        assert_eq!(
+            last(&[on("2026-11-20"), on("2026-12-03")]),
+            two(("2026-11", true), ("2026-12", true))
+        );
+        assert_eq!(
+            last(&[on("2026-11-01"), on("2026-12-03")]),
+            two(("2026-11", false), ("2026-12", true))
+        );
+        assert_eq!(
+            last(&[on("2026-12-03")]),
+            vec![("2026-12".to_string(), true)]
         );
     }
 

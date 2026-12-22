@@ -330,8 +330,10 @@ fn id_of(item: &Value) -> &str {
     js::at(item, "item_id").as_str().unwrap_or("")
 }
 
-/// Adds any bank the CLI has linked that the app does not show yet. `force` also brings back
-/// links that were removed from the app earlier.
+/// Looks at the bank links the CLI holds. Where the tool is already in use here (the app shows one of
+/// its links), a link the app does not show yet is added by itself. Anywhere else nothing is added: the
+/// page is told how many links are waiting and offers them, and `force` (the person saying yes) takes
+/// them up. `force` also brings back links that were removed from the app earlier.
 pub async fn import_cli_items(app: &Arc<App>, force: bool) -> Res<usize> {
     if !app.plaid_cli_on {
         return Ok(0);
@@ -347,40 +349,53 @@ pub async fn import_cli_items(app: &Arc<App>, force: bool) -> Res<usize> {
             Ok((core.store.list("items.json")?, hidden))
         })
         .await?;
+    let in_use = items
+        .iter()
+        .any(|i| js::at(i, "source").as_str() == Some("cli"));
     let mut imported = 0;
-    for (item_id, institution_id) in found {
-        if hidden.iter().any(|h| h.as_str() == Some(&item_id))
-            || items.iter().any(|i| id_of(i) == item_id)
-        {
-            continue;
-        }
-        let mut name = "Bank".to_string();
-        if let Some(institution_id) = institution_id {
-            let cfg = app.tick(|core| core.plaid_config()).await?;
-            if cfg.configured {
-                // the name is only a label
-                if let Ok(r) = plaid(
-                    app,
-                    "/institutions/get_by_id",
-                    body(
-                        json!({ "institution_id": institution_id, "country_codes": cfg.countries }),
-                    ),
-                )
-                .await
-                    && let Some(found) =
-                        js::get(js::at(&r, "institution"), "name").filter(|n| js::truthy(n))
-                {
-                    name = js::string(Some(found));
+    if force || in_use {
+        for (item_id, institution_id) in &found {
+            if hidden.iter().any(|h| h.as_str() == Some(item_id))
+                || items.iter().any(|i| id_of(i) == item_id)
+            {
+                continue;
+            }
+            let mut name = "Bank".to_string();
+            if let Some(institution_id) = institution_id {
+                let cfg = app.tick(|core| core.plaid_config()).await?;
+                if cfg.configured {
+                    // the name is only a label
+                    if let Ok(r) = plaid(
+                        app,
+                        "/institutions/get_by_id",
+                        body(
+                            json!({ "institution_id": institution_id, "country_codes": cfg.countries }),
+                        ),
+                    )
+                    .await
+                        && let Some(found) =
+                            js::get(js::at(&r, "institution"), "name").filter(|n| js::truthy(n))
+                    {
+                        name = js::string(Some(found));
+                    }
                 }
             }
+            items.push(json!({ "item_id": item_id, "source": "cli", "institution": js::cut(&name, 80), "cursor": null, "accounts": [], "added_at": js::now_iso(), "last_sync": null, "error": null }));
+            imported += 1;
         }
-        items.push(json!({ "item_id": item_id, "source": "cli", "institution": js::cut(&name, 80), "cursor": null, "accounts": [], "added_at": js::now_iso(), "last_sync": null, "error": null }));
-        imported += 1;
     }
-    if imported > 0 {
-        app.tick(move |core| core.store.write_list("items.json", items))
-            .await?;
-    }
+    let waiting = found
+        .iter()
+        .filter(|(id, _)| !items.iter().any(|i| id_of(i) == id))
+        .count();
+    app.tick(move |core| {
+        if imported > 0 {
+            core.store.write_list("items.json", items)?;
+        }
+        core.tool_links = waiting;
+        Ok(())
+    })
+    .await?;
     Ok(imported)
 }
 
@@ -502,6 +517,7 @@ async fn sync_cli_item(app: &Arc<App>, item: &Value) -> Res<Counts> {
     }
     let item = item.clone();
     app.tick(move |core| {
+        core.follow_settled(&rows.iter().collect::<Vec<_>>())?;
         let mut all = core.store.map("transactions.json")?;
         let before: Vec<String> = all
             .iter()
@@ -587,6 +603,8 @@ async fn sync_cli_item(app: &Arc<App>, item: &Value) -> Res<Counts> {
 // ---------- connecting a bank ----------
 // Connecting a bank happens on a page Plaid hosts, opened in your own browser, so the bank's sign-in
 // (and its pop-ups and redirects) never runs inside this app. The app then asks Plaid how it went.
+// When the person is done there, Plaid sends them to a page of this app's own (public/linked.html),
+// which closes itself or says where to go; the desktop app's window comes to the front.
 
 fn local_user_id(core: &Core) -> Res<String> {
     if let Some(saved) = core.store.read("user.json")?
@@ -599,7 +617,8 @@ fn local_user_id(core: &Core) -> Res<String> {
     Ok(id)
 }
 
-pub async fn start_link(app: &Arc<App>, item_id: Option<Value>) -> Res<Value> {
+/// `host` is the address this app was reached at, such as `localhost:4319`: where Plaid sends the person back to.
+pub async fn start_link(app: &Arc<App>, item_id: Option<Value>, host: &str) -> Res<Value> {
     let wanted = item_id.filter(js::truthy);
     let (cfg, item, user) = app
         .tick(move |core| {
@@ -617,8 +636,13 @@ pub async fn start_link(app: &Arc<App>, item_id: Option<Value>) -> Res<Value> {
             Ok((cfg, item, local_user_id(core)?))
         })
         .await?;
+    let id = random_id();
+    let back = format!(
+        "http://{host}/linked.html?id={id}{}",
+        if app.desktop.is_some() { "&in=app" } else { "" }
+    );
     let mut request = body(
-        json!({ "client_name": crate::NAME, "user": { "client_user_id": user }, "country_codes": cfg.countries, "language": "en", "hosted_link": {} }),
+        json!({ "client_name": crate::NAME, "user": { "client_user_id": user }, "country_codes": cfg.countries, "language": "en", "hosted_link": { "completion_redirect_uri": back } }),
     );
     // With an existing connection this opens in update mode, to repair a sign-in that expired.
     match &item {
@@ -651,7 +675,14 @@ pub async fn start_link(app: &Arc<App>, item_id: Option<Value>) -> Res<Value> {
     if !cfg.redirect_uri.is_empty() {
         request.insert("redirect_uri".into(), json!(cfg.redirect_uri));
     }
-    let r = plaid(app, "/link/token/create", request).await?;
+    let r = match plaid(app, "/link/token/create", request.clone()).await {
+        // Should Plaid not take the way back, its page is still worth having without one.
+        Err(e) if e.is("INVALID_FIELD") => {
+            request.insert("hosted_link".into(), json!({}));
+            plaid(app, "/link/token/create", request).await?
+        }
+        other => other?,
+    };
     let Some(url) = js::get(&r, "hosted_link_url")
         .filter(|u| js::truthy(u))
         .cloned()
@@ -662,7 +693,6 @@ pub async fn start_link(app: &Arc<App>, item_id: Option<Value>) -> Res<Value> {
             "NO_HOSTED_LINK",
         ));
     };
-    let id = random_id();
     let (key, token, for_item) = (
         id.clone(),
         js::at(&r, "link_token").clone(),
@@ -678,6 +708,8 @@ pub async fn start_link(app: &Arc<App>, item_id: Option<Value>) -> Res<Value> {
                 token,
                 item: for_item,
                 started: now,
+                finished: false,
+                forward: false,
             },
         );
         Ok(())
@@ -686,7 +718,26 @@ pub async fn start_link(app: &Arc<App>, item_id: Option<Value>) -> Res<Value> {
     Ok(json!({ "id": id, "url": url }))
 }
 
-/// Has the person finished on Plaid's page? When they have, the new connection is saved and synced.
+/// Brings the desktop app's window to the front, once for each attempt. Called when Plaid sends the person
+/// back, and when Plaid says they are done, whichever is first; an id nobody was given does nothing.
+pub async fn come_forward(app: &Arc<App>, id: &str) {
+    let key = id.to_string();
+    let first = app
+        .tick(move |core| {
+            Ok(core
+                .linking
+                .get_mut(&key)
+                .is_some_and(|pending| !std::mem::replace(&mut pending.forward, true)))
+        })
+        .await
+        .unwrap_or(false);
+    if first && let Some(desktop) = app.desktop.clone() {
+        let _ = tokio::task::spawn_blocking(move || desktop.come_forward()).await;
+    }
+}
+
+/// Has the person finished on Plaid's page? The first time they have, that is all the answer says, so the
+/// page can stop telling them to go there; asked again, the new connection is saved and synced.
 pub async fn check_link(app: &Arc<App>, id: Option<Value>) -> Res<Value> {
     let key = js::string(id.as_ref());
     let look = key.clone();
@@ -695,10 +746,10 @@ pub async fn check_link(app: &Arc<App>, id: Option<Value>) -> Res<Value> {
             Ok(core
                 .linking
                 .get(&look)
-                .map(|p| (p.token.clone(), p.item.clone())))
+                .map(|p| (p.token.clone(), p.item.clone(), p.finished)))
         })
         .await?;
-    let Some((token, for_item)) = pending else {
+    let Some((token, for_item, known)) = pending else {
         return Err(Fail::coded(
             404,
             "That connection attempt has expired. Start again.",
@@ -720,6 +771,22 @@ pub async fn check_link(app: &Arc<App>, id: Option<Value>) -> Res<Value> {
         })
         .filter(|x| js::truthy_opt(js::get(x, "public_token")))
         .collect();
+    let ended = !added.is_empty()
+        || sessions
+            .iter()
+            .any(|session| js::truthy_opt(js::get(session, "finished_at")));
+    if ended && !known {
+        let mark = key.clone();
+        app.tick(move |core| {
+            if let Some(pending) = core.linking.get_mut(&mark) {
+                pending.finished = true;
+            }
+            Ok(())
+        })
+        .await?;
+        come_forward(app, &key).await;
+        return Ok(json!({ "done": false, "finished": true }));
+    }
     let forget = || {
         let (app, key) = (app.clone(), key.clone());
         async move {
@@ -751,10 +818,7 @@ pub async fn check_link(app: &Arc<App>, id: Option<Value>) -> Res<Value> {
             json!({ "done": true, "added": total.added, "modified": total.modified, "removed": total.removed, "banks": banks }),
         );
     }
-    if sessions
-        .iter()
-        .any(|session| js::truthy_opt(js::get(session, "finished_at")))
-    {
+    if ended {
         forget().await?;
         // A repaired sign-in adds nothing new: sync the connection it was for.
         if let Some(for_item) = for_item {
@@ -884,6 +948,7 @@ pub async fn sync_item(app: &Arc<App>, item: &Value) -> Res<Counts> {
 
     let item_id = id_of(item).to_string();
     app.tick(move |core| {
+        core.follow_settled(&added.iter().chain(&modified).collect::<Vec<_>>())?;
         let mut all = core.store.map("transactions.json")?;
         for r in &removed {
             all.shift_remove(&key_of(r));
@@ -1101,6 +1166,7 @@ pub async fn disconnect(app: &Arc<App>, item_id: Option<Value>) -> Res<Value> {
         }
     }
     let gone = id_of(&item).to_string();
+    let offer_again = kept && app.plaid_cli_on;
     app.tick(move |core| {
         core.store.write_list(
             "items.json",
@@ -1109,6 +1175,9 @@ pub async fn disconnect(app: &Arc<App>, item_id: Option<Value>) -> Res<Value> {
         let mut all = core.store.map("transactions.json")?;
         all.retain(|_, t| js::at(t, "item").as_str() != Some(&gone));
         core.store.write_map("transactions.json", all)?;
+        if offer_again {
+            core.tool_links += 1; // the tool still holds it, so the page may offer it again
+        }
         core.drop_orphans()
     })
     .await?;

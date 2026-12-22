@@ -358,19 +358,23 @@ impl Core {
     /// The provider in use and everything its adapter needs.
     pub fn ai_current(&self) -> Res<Config> {
         let saved = self.ai_settings()?;
-        let mut id = if by_id(&saved.provider).is_some() {
-            saved.provider.as_str()
+        // Before anyone has chosen, nothing is used: a tool found on this computer is offered, not taken.
+        // The exceptions are a tool named in AI_CLI, which is a choice, and a folder where the tool has
+        // been at work since before the app asked.
+        let id = if by_id(&saved.provider).is_some() {
+            saved.provider.clone()
+        } else if cli::find(&saved.cli_path).is_some()
+            && (cli::named() || self.store.read("auto.json")?.is_some())
+        {
+            "cli".to_string()
         } else {
-            ""
+            "off".to_string()
         };
-        // Before anyone has chosen: use the command-line tool if this computer has one, else nothing.
-        if id.is_empty() {
-            id = if cli::find(&saved.cli_path).is_some() {
-                "cli"
-            } else {
-                "off"
-            };
-        }
+        self.ai_config(&id, saved)
+    }
+
+    // `id` is a provider on the list, and `saved` what Settings holds about it.
+    fn ai_config(&self, id: &str, saved: Saved) -> Res<Config> {
         let p = by_id(id).expect("a provider on the list");
         let typed = js::trim(&saved.base_url);
         let url = if p.url && !typed.is_empty() {
@@ -455,6 +459,25 @@ async fn list_models(app: &App, cfg: &Config) -> Res<Vec<Model>> {
         "ollama" => ollama::models(app, cfg).await,
         _ => cli::models(cfg).await,
     }
+}
+
+/// Which AI servers are running on this computer right now, and how many models each has. Asked while a
+/// person is choosing: nothing is chosen by it, and nothing but this computer is contacted.
+pub async fn look(app: &Arc<App>) -> Res<Value> {
+    let ask = |id: &'static str| async move {
+        let cfg = app
+            .tick(move |core| core.ai_config(id, core.ai_settings_for(Some(id))?))
+            .await?;
+        let wait = std::time::Duration::from_millis(1500);
+        let models = tokio::time::timeout(wait, list_models(app, &cfg)).await;
+        Ok::<_, Fail>(match models {
+            Ok(Ok(models)) => Some(json!({ "id": id, "models": models.len() })),
+            _ => None, // not there, or not answering
+        })
+    };
+    let (ollama, lmstudio) = tokio::join!(ask("ollama"), ask("lmstudio"));
+    let found: Vec<Value> = [ollama?, lmstudio?].into_iter().flatten().collect();
+    Ok(json!({ "found": found }))
 }
 
 /// Which provider, whether it answers, and which models it offers. Cached for two minutes.

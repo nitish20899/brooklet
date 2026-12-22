@@ -3,11 +3,11 @@
 The assistant is optional. Everything else in Brooklet works without it. When you turn it on, it can:
 
 - **Answer questions** about your money in the Ask AI panel: where it went, how two months compare, which subscriptions you pay for.
-- **Make changes for you**, such as recategorising transactions, creating a category, adding a rule, fixing a date, removing a duplicate or setting a budget. It only ever *proposes* them: you see the list, untick what you do not want, and press Apply.
-- **Suggest budgets** from your category totals.
+- **Make changes for you**, such as recategorising transactions, creating a category, adding a rule, renaming a transaction, correcting its date or amount, removing a duplicate or setting a budget. It only ever *proposes* them: you see the list, untick what you do not want, and press Apply.
+- **Suggest budgets** from your category totals. The setup guide offers this too, going by your last two whole months.
 - **File new merchants** into categories as transactions arrive.
 
-You choose who runs the model, in **Settings > AI**.
+You choose who runs the model. The setup guide asks once, after your first transactions are in, and **No thanks** is a fine answer; you can choose, change or switch it off at any time in **Settings > AI**. Until you choose, no AI is used.
 
 ## Providers
 
@@ -20,9 +20,11 @@ You choose who runs the model, in **Settings > AI**.
 | **Google Gemini** | Google's cloud | A Google AI Studio key |
 | **OpenRouter** | Many companies' models behind one account | An OpenRouter key |
 | **Other (OpenAI-compatible)** | Wherever you point it | The address of any server that speaks the OpenAI chat format (Groq, Mistral, llama.cpp, vLLM and others), and its key if it needs one |
-| **Antigravity command-line tool** | Google's cloud | The tool installed and signed in on this computer. Offered only when Brooklet finds it. It is run with its file, command and web access switched off. |
+| **Antigravity command-line tool** | Google's cloud | The tool installed and signed in on this computer. Offered only when Brooklet finds it, and used only if you choose it. It is run with its file, command and web access switched off. |
 
 Pick a provider, fill in what it asks for, and press **Save and check**. Brooklet lists the provider's models; choose one for your questions and, if you like, a smaller and quicker one for filing merchants.
+
+While you are choosing, the setup guide asks your own computer whether Ollama or LM Studio is running, so it can say so. That question goes no further than your computer.
 
 ### Running it on your own computer
 
@@ -74,7 +76,7 @@ The order a category is decided in: your own pick for a transaction or merchant,
 Nothing is sent until you use the assistant, and then only to the provider you chose:
 
 - **A question in Ask AI** sends your question, your rules, and your transactions: date, amount, category, account name and description. Cloud providers get up to your newest 1,500 transactions; local ones your newest 300. Monthly totals cover the rest.
-- **Suggest budgets** sends your category totals for each month. No merchants and no single transactions.
+- **Suggest budgets** sends your category totals for each month. No merchants and no single transactions. In the setup guide it sends the last two whole months only, and it is asked as soon as you reach that step with AI on.
 - **Filing new merchants** sends each new merchant's description and latest amount, with some of your existing merchant names and their categories as examples.
 
 What you wrote under *What the AI should know* goes with each of the three. Your keys, account numbers and bank tokens are never part of any of this.

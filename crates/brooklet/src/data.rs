@@ -7,7 +7,7 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
-use crate::app::{Core, today};
+use crate::app::{CURRENCIES, Core, today};
 use crate::budgets::{self, Spending};
 use crate::categories::{self, Categories, Class};
 use crate::error::Res;
@@ -77,6 +77,7 @@ impl Data {
         out.insert("sample".into(), json!(self.sample));
         out.insert("today".into(), json!(self.today));
         out.insert("currency".into(), json!(self.currency));
+        out.insert("currencies".into(), json!(CURRENCIES));
         out.insert("plaid".into(), self.plaid.clone());
         out.insert("items".into(), Value::Array(self.items.clone()));
         out.insert("groups".into(), categories::groups_json());
@@ -144,8 +145,8 @@ fn text_of(v: Option<&Value>) -> Option<String> {
 }
 
 /// What the app would file a transaction under by itself: the bank's category, or the description rules.
-pub fn own_class(cats: &Categories, t: &Value) -> Class {
-    let amount = js::number(js::get(t, "amount"));
+/// Both go by what the bank sent, so a name of your own never moves it. `amount` says which way it went.
+pub fn own_class(cats: &Categories, t: &Value, amount: f64) -> Class {
     match text_of(js::get(t, "detailed")) {
         Some(detailed) => cats.classify(
             Some(&detailed),
@@ -184,6 +185,7 @@ impl Core {
             None
         }; // a person's own merchant logos, if they keep any
         let edits = self.store.map("edits.json")?;
+        let overlay = self.overlay()?;
         let auto_state = self.store.read("auto.json")?.filter(js::truthy);
         let no_filings = Map::new();
         let filed = auto_state
@@ -224,8 +226,10 @@ impl Core {
                 deleted += 1;
                 continue;
             }
-            let amount = js::number(js::get(t, "amount"));
-            if !js::truthy_opt(js::get(t, "date")) || !amount.is_finite() {
+            let now = overlay.shown(t); // with your own name, amount and date in place of the bank's
+            let now = now.as_ref();
+            let amount = js::number(js::get(now, "amount"));
+            if !js::truthy_opt(js::get(now, "date")) || !amount.is_finite() {
                 continue;
             }
             // Your own choice for this transaction or its merchant wins; then a rule of yours; then what the AI
@@ -237,7 +241,7 @@ impl Core {
             let rule = if chosen.is_some() {
                 None
             } else {
-                rule_for.find(t)
+                rule_for.find(now)
             };
             if let Some(rule) = rule {
                 *rule_hits.entry(rule.id.clone()).or_insert(0) += 1;
@@ -259,27 +263,28 @@ impl Core {
             } else if let Some(code) = auto {
                 cats.resolve(Some(code), amount)
             } else {
-                own_class(&cats, t)
+                own_class(&cats, t, amount)
             };
             let logo = match js::get(t, "logo").filter(|l| js::truthy(l)) {
                 Some(logo) => logo.clone(),
                 None if logos_on => icons::icon_for(
                     &format!(
                         "{} {}",
-                        js::string_or_empty(js::get(t, "text")),
-                        js::string(js::get(t, "name"))
+                        js::string_or_empty(js::get(now, "text")),
+                        js::string(js::get(now, "name"))
                     ),
                     own_logos.as_ref(),
                 )
                 .map_or(Value::Null, Value::String),
                 None => Value::Null,
             };
-            let moved = edits
-                .get(&id)
-                .filter(|e| js::truthy(e))
-                .and_then(|e| js::get(e, "date"))
-                .filter(|d| js::truthy(d));
-            let shown = moved.or_else(|| js::get(t, "date"));
+            // What the bank sent, for each part you changed.
+            let mut bank = Map::new();
+            for field in ["name", "amount", "date"] {
+                if js::get(now, field) != js::get(t, field) {
+                    js::put(&mut bank, field, js::get(t, field).cloned());
+                }
+            }
             let item = js::get(t, "item");
             *counts.entry(js::string(item)).or_insert(0) += 1;
             let account = names
@@ -300,18 +305,14 @@ impl Core {
             js::put(&mut row, "id", js::get(t, "id").cloned());
             js::put(&mut row, "item", item.cloned());
             js::put(&mut row, "accountId", js::get(t, "account").cloned());
-            js::put(&mut row, "date", shown.cloned());
+            js::put(&mut row, "date", js::get(now, "date").cloned());
             row.insert(
                 "bankDate".into(),
-                if moved.is_some() {
-                    js::get(t, "date").cloned().unwrap_or(Value::Null)
-                } else {
-                    Value::Null
-                },
+                bank.get("date").cloned().unwrap_or(Value::Null),
             );
-            js::put(&mut row, "name", js::get(t, "name").cloned());
+            js::put(&mut row, "name", js::get(now, "name").cloned());
             row.insert("logo".into(), logo);
-            js::put(&mut row, "amount", js::get(t, "amount").cloned());
+            js::put(&mut row, "amount", js::get(now, "amount").cloned());
             row.insert("account".into(), json!(account));
             row.insert(
                 "pending".into(),
@@ -327,10 +328,15 @@ impl Core {
             if item.and_then(Value::as_str) == Some("manual") {
                 row.insert("manual".into(), json!(true));
             }
+            row.insert("merchant".into(), json!(key));
+            if !bank.is_empty() {
+                row.insert("bank".into(), Value::Object(bank));
+            }
+            js::put(&mut row, "foreign", overlay.foreign(t).cloned());
             list.push(Tx {
                 id,
-                date: js::string(shown),
-                name: js::string_or_blank(js::get(t, "name")),
+                date: js::string(js::get(now, "date")),
+                name: js::string_or_blank(js::get(now, "name")),
                 amount,
                 account,
                 kind: c.kind,
@@ -504,9 +510,9 @@ impl Core {
             sample: items
                 .iter()
                 .any(|i| js::at(i, "source").as_str() == Some("sample")),
-            plaid: json!({ "configured": plaid.configured, "env": plaid.env }),
+            plaid: json!({ "configured": plaid.configured, "env": plaid.env, "toolLinks": self.tool_links }),
             items: shown_items,
-            settings: json!({ "logos": logos_on, "welcomed": js::truthy_opt(st.get("welcomed")) }),
+            settings: json!({ "logos": logos_on, "welcomed": js::truthy_opt(st.get("welcomed")), "aiAsked": js::truthy_opt(st.get("aiAsked")), "budgetsAsked": js::truthy_opt(st.get("budgetsAsked")) }),
             deleted,
             ai: json!({ "provider": provider.id, "label": provider.label, "local": provider.local, "available": available }),
             auto,

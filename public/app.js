@@ -588,7 +588,7 @@
     // The search box looks in everything a row shows: every word typed has to be somewhere in it.
     const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) rows = rows.filter(t => {
-      const text = (t.name + ' ' + t.label + ' ' + t.account + ' ' + t.date + ' ' + longDay(t.date) + ' ' + Math.abs(t.amount).toFixed(2)).toLowerCase();
+      const text = (t.name + ' ' + ((t.bank && t.bank.name) || '') + ' ' + (t.foreign ? plain(t.foreign.amount) + ' ' + t.foreign.currency : '') + ' ' + t.label + ' ' + t.account + ' ' + t.date + ' ' + longDay(t.date) + ' ' + Math.abs(t.amount).toFixed(2)).toLowerCase();
       return words.every(w => text.indexOf(w) >= 0);
     });
     return rows.slice().sort(state.sort === 'amt'
@@ -634,26 +634,171 @@
     const on = state.edit && state.picked[t.id];
     const box = state.edit ? '<input type="checkbox" class="pick" data-pick="' + esc(t.id) + '"' + (on ? ' checked' : '') + ' aria-label="Select ' + esc(t.name) + '">' : '';
     const live = state.data.mode === 'live';
-    const note = [withDate ? fullDay(t.date) : '', t.pending ? 'Pending' : '', t.bankDate ? 'Date changed' : ''].filter(Boolean).join(' · ');
+    const note = [withDate ? fullDay(t.date) : '', t.pending ? 'Pending' : '', t.foreign ? plain(t.foreign.amount) + ' ' + t.foreign.currency : '', t.bank ? 'Edited' : ''].filter(Boolean).join(' · ');
     const isOpen = live && !state.edit && state.open === String(t.id);
     const more = !live ? '' : '<td class="x">' + (state.edit ? '' :
-      '<button type="button" class="row-btn" data-more="' + esc(t.id) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="Change date or delete: ' + esc(t.name) + '">' +
-      '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="13" cy="8" r="1.4" fill="currentColor"/></svg></button>') + '</td>';
-    const editor = !isOpen ? '' : '<tr class="editor"><td colspan="5"><div class="row-edit">' +
-      '<label>Date <input type="date" id="rowDate" value="' + esc(t.date) + '" max="2100-12-31"></label>' +
-      '<button type="button" class="btn tall" data-save-date="' + esc(t.id) + '">Save date</button>' +
-      (t.bankDate ? '<span>Bank date: ' + esc(fullDay(t.bankDate)) + '</span><button type="button" class="link" data-reset-date="' + esc(t.id) + '">Use bank date</button>' : '') +
-      '<span class="gap"></span>' +
-      '<button type="button" class="btn tall danger" data-delete="' + esc(t.id) + '">Delete transaction</button>' +
-      '<button type="button" class="btn tall" data-close="1">Close</button></div></td></tr>';
+      '<button type="button" class="row-btn" data-more="' + esc(t.id) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="Edit ' + esc(t.name) + '" title="Edit">' +
+      '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l0.700-2.900 6.800-6.800a1.400 1.400 0 0 1 2 0l0.200 0.200a1.400 1.400 0 0 1 0 2L5.900 12.300z"/><path d="M9.300 4.500l2.200 2.200"/></svg></button>') + '</td>';
+    const editor = isOpen ? '<tr class="editor"><td colspan="5">' + editorHtml(t) + '</td></tr>' : '';
     const cls = [t.kind === 'transfer' ? 'transfer' : '', on ? 'picked' : ''].filter(Boolean).join(' ');
-    return '<tr' + (cls ? ' class="' + cls + '"' : '') + (state.edit ? ' data-row="' + esc(t.id) + '"' : '') + '><td class="m"><div class="merchant">' + box + avatar +
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + (state.edit ? ' data-row="' + esc(t.id) + '"' : live ? ' data-tx="' + esc(t.id) + '"' : '') + '><td class="m"><div class="merchant">' + box + avatar +
       '<span class="name">' + esc(t.name) + '</span>' + (note ? '<span class="note">' + esc(note) + '</span>' : '') + '</div></td>' +
       '<td class="c">' + (state.data.mode === 'live' && !state.edit
         ? '<button type="button" class="cat" data-recat="' + esc(t.id) + '" title="Change category">' + esc(t.emoji + ' ' + t.label) + '</button>' + (t.by === 'ai' ? '<span class="ai-tag" title="Filed by AI. Click the category to correct it: your choice always wins.">AI</span>' : t.by === 'rule' ? '<span class="ai-tag rule" title="Filed by one of your rules (Settings, Rules). A category you pick here still wins.">Rule</span>' : '')
         : esc(t.emoji + ' ' + t.label)) + '</td><td class="a">' + esc(t.account) + '</td>' +
       '<td class="v' + (t.amount > 0 ? ' in' : '') + (live ? ' has-x' : '') + '">' + signed(t.amount) + '</td>' + more + '</tr>' + editor;
   }
+
+  // ---------- editing one transaction ----------
+
+  // The editor under a row. What is in its boxes lives in state.draft, as typed, so a redraw of the list (a
+  // sync, the AI filing merchants) never loses it. Nothing is sent until Save, and then all in one go.
+  const plain = v => Math.abs(v).toFixed(2);
+  const txById = id => state.data.transactions.find(x => String(x.id) === String(id));
+  const codeOf = t => { const c = state.data.categories.find(x => x.code === t.cat) || state.data.categories.find(x => x.label === t.label && x.group === t.group); return c ? c.code : ''; };
+  // An amount as people type it: "1,234.50", "$25" or "12,50".
+  function typed(text) {
+    let s = String(text).replace(/[^0-9.,-]/g, '');
+    s = /^\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
+    return s === '' ? NaN : Math.abs(Number(s));
+  }
+  // What one unit of a currency came to the last time you said so.
+  function lastRate(currency) {
+    const t = state.data.transactions.filter(x => x.foreign && x.foreign.currency === currency).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    return t ? Math.abs(t.amount) / t.foreign.amount : 0;
+  }
+  function draftOf(t) {
+    const f = t.foreign && t.foreign.currency !== state.data.currency ? t.foreign : null;
+    return { id: String(t.id), name: t.name, dir: t.amount > 0 ? 'in' : 'out', paid: plain(f ? f.amount : t.amount), currency: f ? f.currency : state.data.currency, main: f ? plain(t.amount) : '', guessed: false, date: t.date, cat: codeOf(t), all: false };
+  }
+  // The draft for this row. When the row changed underneath (a sync, the AI filing it, an undo), the boxes you
+  // have not touched follow it, so Save never sends an old value back as if you had chosen it.
+  function draftFor(t) {
+    const now = draftOf(t);
+    let d = state.draft;
+    if (!d || d.id !== now.id) d = Object.assign({}, now);
+    else [['name'], ['date'], ['cat'], ['dir', 'paid', 'currency', 'main']].forEach(part => {
+      if (part.every(k => d[k] === d.was[k])) part.forEach(k => { d[k] = now[k]; });
+    });
+    d.was = now;
+    return (state.draft = d);
+  }
+  function openEditor(id) {
+    const t = txById(id);
+    state.open = t ? String(t.id) : null;
+    state.draft = null; // editorHtml makes a new one
+    renderList();
+    const el = $('eName');
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.closest('.editor').scrollIntoView({ block: 'nearest' });
+  }
+  function closeEditor() { state.open = null; state.draft = null; renderList(); }
+
+  // Only what differs from the row is sent. { body } to save, { error } when a box makes no sense, neither when nothing changed.
+  function edited(t) {
+    const d = state.draft, was = d.was, body = { id: t.id }, abroad = d.currency !== state.data.currency;
+    if (!d.name.trim()) return { error: 'Give the transaction a name.' };
+    if (!d.date) return { error: 'Pick a date.' };
+    const paid = typed(d.paid), main = abroad ? typed(d.main) : paid;
+    if (!(paid > 0)) return { error: 'Give an amount, such as 25.00.' };
+    if (!(main > 0)) return { error: 'Say what it came to in ' + state.data.currency + ', so your totals stay right.' };
+    if (d.name.trim() !== was.name || d.all) body.name = d.name.trim();
+    if (d.dir !== was.dir || d.currency !== was.currency || paid !== typed(was.paid) || (abroad && main !== typed(was.main))) {
+      body.amount = d.dir === 'in' ? main : -main;
+      body.foreign = abroad ? { amount: paid, currency: d.currency } : null;
+    }
+    if (d.date !== was.date) body.date = d.date;
+    // For the whole merchant too, unless it has no category yet: that would only stop it from getting one.
+    if (d.cat !== was.cat || (d.all && t.cat !== 'UNCATEGORIZED')) body.category = d.cat;
+    if (d.all) body.all = true;
+    return Object.keys(body).length > 1 ? { body: body } : {};
+  }
+
+  function rateText() {
+    const d = state.draft, paid = typed(d.paid), main = typed(d.main);
+    return paid > 0 && main > 0 ? '1 ' + d.currency + ' = ' + (main / paid).toFixed(4).replace(/0{1,2}$/, '') + ' ' + state.data.currency + (d.guessed ? ', as last time. Correct it if your statement says otherwise.' : '')
+      : 'Your totals are in ' + state.data.currency + ', so say what it came to. It is on your bank statement.';
+  }
+
+  function editorHtml(t) {
+    const d = draftFor(t), main = state.data.currency, abroad = d.currency !== main, bank = t.bank || {};
+    // Under a box you changed: what the bank sent, and a way back to it.
+    const was = (field, text) => (bank[field] === undefined ? '' : '<small>Originally ' + esc(text) + ' · <button type="button" class="link" data-put-back="' + field + '">Put back</button></small>');
+    const same = t.merchant ? state.data.transactions.filter(x => x.merchant === t.merchant).length : 0, bankName = bank.name || t.name;
+    return '<form class="tx-form" id="txForm" autocomplete="off"><div class="tx-fields">' +
+      '<label class="f-name">Name <input type="text" id="eName" maxlength="140" value="' + esc(d.name) + '">' + was('name', bank.name) + '</label>' +
+      '<label class="f-cat">Category <select id="eCat">' + (t.chosen ? '<option value=""' + (d.cat === '' ? ' selected' : '') + '>↺ Automatic</option>' : '') + categoryOptions(c => c.code === d.cat) + '</select></label>' +
+      '<label class="f-date">Date <input type="date" id="eDate" value="' + esc(d.date) + '" max="2100-12-31">' + was('date', bank.date && fullDay(bank.date)) + '</label></div>' +
+      '<div class="tx-fields"><div class="f-dir"><span>Kind</span><div class="seg small" role="group" aria-label="Which way the money went"><button type="button" data-dir="out" aria-pressed="' + (d.dir === 'out') + '">Money out</button><button type="button" data-dir="in" aria-pressed="' + (d.dir === 'in') + '">Money in</button></div></div>' +
+      '<label class="f-amt">Amount <input type="text" inputmode="decimal" id="ePaid" value="' + esc(d.paid) + '">' + was('amount', bank.amount && signed(bank.amount)) + '</label>' +
+      '<label class="f-cur">Currency <select id="eCurrency">' + state.data.currencies.map(c => '<option' + (c === d.currency ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label>' +
+      (abroad ? '<label class="f-main">What it came to in ' + main + ' <input type="text" inputmode="decimal" id="eMain" value="' + esc(d.main) + '" placeholder="0.00"><small id="eRate">' + esc(rateText()) + '</small></label>' : '') + '</div>' +
+      (t.merchant ? '<label class="f-all"><input type="checkbox" id="eAll"' + (d.all ? ' checked' : '') + '> ' + (same > 1 ? 'Use this name and category for all ' + same + ' from ' + esc(bankName) + ', and for new ones' : 'Use this name and category for new ones from ' + esc(bankName) + ' too') + '</label>' : '') +
+      '<p class="bad" id="eError" role="alert"' + (d.error ? '' : ' hidden') + '>' + esc(d.error || '') + '</p>' +
+      '<div class="tx-actions"><button type="button" class="btn tall danger" data-delete="' + esc(t.id) + '">Delete transaction</button><span class="gap"></span>' +
+      '<button type="button" class="btn tall" data-close="1">Cancel</button><button type="submit" class="btn tall primary" id="eSave"' + (savable(t) ? '' : ' disabled') + '>Save changes</button></div></form>';
+  }
+  const savable = t => { const r = edited(t); return Boolean(r.body || r.error); };
+
+  // Redraws the open editor by itself, keeping the cursor where it was.
+  function redrawEditor(focusId) {
+    const t = txById(state.open), form = $('txForm');
+    if (!t || !form) return;
+    const id = focusId || (document.activeElement && form.contains(document.activeElement) ? document.activeElement.id : '');
+    form.outerHTML = editorHtml(t);
+    if (id && $(id)) $(id).focus();
+  }
+
+  $('txList').addEventListener('input', e => {
+    const d = state.draft, t = d && txById(d.id);
+    if (!t || !e.target.closest('#txForm')) return;
+    const field = { eName: 'name', eDate: 'date', ePaid: 'paid', eMain: 'main', eCat: 'cat' }[e.target.id];
+    if (field) d[field] = e.target.value;
+    if (e.target.id === 'eAll') d.all = e.target.checked;
+    if (e.target.id === 'eMain') d.guessed = false;
+    if (e.target.id === 'ePaid' && d.guessed && typed(d.paid) > 0) { d.main = plain(typed(d.paid) * lastRate(d.currency)); if ($('eMain')) $('eMain').value = d.main; }
+    if ($('eRate')) $('eRate').textContent = rateText();
+    d.error = ''; $('eError').hidden = true;
+    $('eSave').disabled = !savable(t);
+  });
+  $('txList').addEventListener('change', e => {
+    const d = state.draft;
+    if (!d || e.target.id !== 'eCurrency') return;
+    const main = state.data.currency, next = e.target.value;
+    // Back to your own currency: the amount is what it came to. To another one: the amount stays as typed, and
+    // what it came to is worked out from the last time, or asked.
+    if (next === main) { if (typed(d.main) > 0) d.paid = d.main; d.main = ''; d.guessed = false; }
+    else if (!d.main || d.guessed) { const rate = lastRate(next); d.guessed = rate > 0; d.main = rate && typed(d.paid) > 0 ? plain(typed(d.paid) * rate) : ''; }
+    d.currency = next; d.error = '';
+    redrawEditor(next !== main && !d.main ? 'eMain' : 'eCurrency');
+  });
+  $('txList').addEventListener('keydown', e => { if (e.key === 'Escape' && e.target.closest('#txForm')) { const id = state.open; closeEditor(); const b = $('txList').querySelector('[data-more="' + CSS.escape(id) + '"]'); if (b) b.focus(); } });
+  $('txList').addEventListener('submit', async e => {
+    e.preventDefault();
+    const t = txById(state.open);
+    if (!t || !state.draft) return;
+    const r = edited(t), d = state.draft;
+    if (r.error) { d.error = r.error; return redrawEditor(); }
+    if (!r.body) return;
+    // The same change backwards, for Undo. One made for the whole merchant is taken back in the editor.
+    const back = { id: t.id };
+    if (r.body.name !== undefined) back.name = t.name;
+    if (r.body.amount !== undefined) { back.amount = t.amount; back.foreign = t.foreign || null; }
+    if (r.body.date !== undefined) back.date = t.date;
+    if (r.body.category !== undefined) back.category = t.chosen ? codeOf(t) : '';
+    $('eSave').disabled = true;
+    try {
+      const got = await api('/api/edit', r.body);
+      state.open = null; state.draft = null; undoEdit = r.body.all ? null : back;
+      await reload();
+      const outside = got.date < state.from || got.date > state.to;
+      notice('Saved your changes to ' + esc(got.name) + (r.body.all && got.count > 1 ? ', and its name and category for all ' + got.count : '') + '.' + (outside ? ' It is now dated ' + esc(fullDay(got.date)) + ', which is outside the dates shown.' : '') +
+        (undoEdit ? ' <button type="button" class="link" data-undo-edit>Undo</button>' : ''));
+    } catch (err) { if (state.draft) { d.error = err.message; redrawEditor(); } else notice(esc(err.message), true); }
+  });
+  let undoEdit = null;
 
   // Clicking a category in the list swaps it for a picker. The choice is remembered for that merchant.
   function openPicker(button) {
@@ -711,7 +856,10 @@
     if (rows.length > shown.length) {
       html += '<div class="more"><button type="button" class="btn" id="moreBtn">Show ' + Math.min(PAGE, rows.length - shown.length) + ' more of ' + comma(rows.length) + '</button></div>';
     }
+    const held = document.activeElement && document.activeElement.closest && document.activeElement.closest('#txForm') ? document.activeElement : null;
+    const caret = held && held.type === 'text' ? [held.selectionStart, held.selectionEnd] : null;
     $('txList').innerHTML = html;
+    if (held && $(held.id)) { $(held.id).focus({ preventScroll: true }); if (caret) $(held.id).setSelectionRange(caret[0], caret[1]); }
     $('txList').classList.toggle('editing', state.edit);
     renderBulk();
     $('txList').classList.toggle('hide-c', !cols.c);
@@ -746,9 +894,11 @@
     const cell = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     // Text from the bank that starts like a formula is prefixed so a spreadsheet shows it instead of running it.
     const text = v => { const s = String(v == null ? '' : v); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
-    const lines = [['Date', 'Merchant', 'Category', 'Group', 'Account', 'Amount', 'Pending'].join(',')];
+    const abroad = rows.some(t => t.foreign); // two more columns, only where something was paid in another currency
+    const lines = [['Date', 'Merchant', 'Category', 'Group', 'Account', 'Amount', 'Pending'].concat(abroad ? ['Paid', 'Paid in'] : []).join(',')];
     rows.forEach(t => {
-      lines.push([t.date, text(t.name), text(t.label), (G[t.group] || {}).label || t.group, text(t.account), t.amount.toFixed(2), t.pending ? 'yes' : 'no'].map(cell).join(','));
+      const f = t.foreign;
+      lines.push([t.date, text(t.name), text(t.label), (G[t.group] || {}).label || t.group, text(t.account), t.amount.toFixed(2), t.pending ? 'yes' : 'no'].concat(!abroad ? [] : f ? [(t.amount < 0 ? -f.amount : f.amount).toFixed(2), f.currency] : ['', '']).map(cell).join(','));
     });
     return lines.join('\r\n') + '\r\n';
   }
@@ -821,6 +971,18 @@
   }
 
   let linkRun = 0; // goes up when a connection attempt is abandoned, so its polling stops
+  // The wait between two looks at how it is going. It is cut short when the person comes back, because a
+  // page in the background has its timers slowed down, to as little as once a minute.
+  let lookNow = () => {};
+  const pause = ms => new Promise(done => { const t = setTimeout(done, ms); lookNow = () => { clearTimeout(t); done(); }; });
+  window.addEventListener('focus', () => lookNow());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) lookNow(); });
+  // linked.html says "back" when Plaid has sent the person there; a tab that connected a bank says "changed".
+  const linkChannel = window.BroadcastChannel ? new BroadcastChannel('brooklet-link') : null;
+  if (linkChannel) linkChannel.onmessage = e => {
+    if (e.data === 'back') lookNow();
+    else if (e.data === 'changed' && state.data && state.data.mode !== 'live') reload().catch(() => {});
+  };
   function cancelLink() { linkRun++; setBusy(false); }
 
   // What the person is told while a bank is being connected, when no other part of the page is doing the
@@ -831,6 +993,7 @@
     else if (stage === 'found') notice('Found a bank link already set up on this computer. Fetching your transactions…');
     else if (stage === 'waiting') notice((info.opened ? 'Finish connecting on the Plaid page that opened in your browser. ' + link + ' again if you closed it.' : link + ' to choose your bank and sign in.') +
       ' This page carries on by itself when you are done. <button type="button" class="link" data-cancel-link>Cancel</button>');
+    else if (stage === 'back') notice('Back from Plaid. Getting your accounts…');
     else if (stage === 'cancelled') notice('Nothing was connected.');
     else if (stage === 'connected') notice(info.repaired ? 'Done. The connection is up to date, and shares the accounts you chose on Plaid\'s page.' : 'Connected ' + esc(info.banks.join(', ') || 'your bank') + '. Fetching your transactions…');
     else if (stage === 'settling') notice('Waiting for your bank to send transactions…');
@@ -852,19 +1015,6 @@
     const run = ++linkRun;
     setBusy(true);
     try {
-      // A bank already linked through the Plaid command-line tool on this computer is reused as it is.
-      if (!itemId && state.data.mode !== 'live') {
-        const found = await api('/api/import-cli', {});
-        if (found.imported) {
-          if (tab) tab.close();
-          on('found', {});
-          await api('/api/sync', {});
-          await reload();
-          await settle(on);
-          setBusy(false);
-          return;
-        }
-      }
       const start = await api('/api/link/start', itemId ? { item: itemId } : {});
       let opened = Boolean(tab);
       if (tab) tab.location.href = start.url;
@@ -872,21 +1022,86 @@
       on('waiting', { url: start.url, opened: opened });
       setBusy(false);
       for (let i = 0; i < 600 && run === linkRun; i++) {
-        await new Promise(r => setTimeout(r, 3000));
+        await pause(3000);
         if (run !== linkRun) return;
         let got;
-        try { got = await api('/api/link/check', { id: start.id }); }
-        catch (e) { if (e.code === 'LINK_EXPIRED') throw e; continue; } // a dropped request is simply asked again
+        try {
+          got = await api('/api/link/check', { id: start.id });
+          if (got.finished) {
+            // Done on Plaid's page. Its tab normally closes itself; if it is still there, it is closed from here.
+            if (tab && !tab.closed) tab.close();
+            window.focus();
+            on('back', {});
+            got = await api('/api/link/check', { id: start.id });
+          }
+        } catch (e) { if (e.code === 'LINK_EXPIRED') throw e; continue; } // a dropped request is simply asked again
         if (!got.done) continue;
         if (got.cancelled) return on('cancelled', {});
         on('connected', { repaired: Boolean(got.repaired), banks: got.banks || [] });
         await reload();
+        if (linkChannel) linkChannel.postMessage('changed');
         if (!got.repaired) await settle(on);
         return;
       }
       if (run === linkRun) on('timeout', {});
     } catch (e) { if (tab && !tab.closed && tab.location.href === 'about:blank') tab.close(); on('error', { message: e.message, code: e.code }); }
     setBusy(false);
+  }
+
+  // A bank already linked through the Plaid command-line tool on this computer, taken up because the
+  // person said so (the page offers it when the server has found one). Nothing new is set up: the app
+  // reads the transactions through the tool.
+  async function useTool(on) {
+    on = on || linkNotice;
+    setBusy(true);
+    try {
+      const found = await api('/api/import-cli', {});
+      if (!found.imported) { await reload(); on('error', { message: 'The Plaid command-line tool has no bank link to use any more.' }); }
+      else {
+        on('found', {});
+        await api('/api/sync', {});
+        await reload();
+        await settle(on);
+      }
+    } catch (e) { on('error', { message: e.message, code: e.code }); }
+    setBusy(false);
+  }
+
+  // No budgets yet, and the setup guide has not asked about them.
+  const needsBudgets = () => Boolean(state.data) && state.data.settings.budgetsAsked === false && !Object.keys(state.data.budgets).length;
+  // What the setup guide has still to ask, one at a time: 'ai', then 'budgets', then nothing.
+  const nextQuestion = () => (needsAi() ? 'ai' : needsBudgets() ? 'budgets' : '');
+
+  // A tidy cap just above an average: the next 5 under $100, the next 10 under $1,000, the next 50 above.
+  const roundUp = v => { const step = v < 100 ? 5 : v < 1000 ? 10 : 50; return Math.ceil((v - 0.004) / step) * step; };
+
+  // Asks the AI for monthly caps. `body.months` is how many of the latest months to go by; without it, all.
+  async function suggestBudgets(body, signal) {
+    const res = await fetch('/api/ai/budgets', {
+      method: 'POST', signal: signal,
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'local-app' },
+      body: JSON.stringify(body || {})
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'The suggestion failed (' + res.status + ').');
+    return j;
+  }
+
+  // Whether to use AI has not been asked yet, and none is in use.
+  const needsAi = () => Boolean(state.data) && state.data.settings.aiAsked === false && state.data.ai.provider === 'off';
+
+  // Saves a choice of AI provider and checks that it answers. The provider's own suggestion is saved when no
+  // model was chosen, so the app has one to use. `more` is anything else to save along with it.
+  async function saveAi(ai, more) {
+    let view = await api('/api/settings', Object.assign({ ai: ai }, more));
+    const status = ai.provider === 'off' ? null : await api('/api/ai/status?fresh=1');
+    if (status && status.ready && (!ai.model || !ai.smallModel)) {
+      const fill = {}, small = status.suggested.small || status.suggested.model;
+      if (!ai.model && status.suggested.model) fill.model = status.suggested.model;
+      if (!ai.smallModel && small) fill.smallModel = small;
+      if (Object.keys(fill).length) view = await api('/api/settings', { ai: Object.assign({ provider: ai.provider }, fill) });
+    }
+    return { view: view, status: status };
   }
 
   async function useSample(on) {
@@ -1031,7 +1246,7 @@
   $('txList').addEventListener('click', e => {
     const cat = e.target.closest('[data-recat]');
     if (cat) return openPicker(cat);
-    const act = e.target.closest('[data-more], [data-save-date], [data-reset-date], [data-delete], [data-close]');
+    const act = e.target.closest('[data-more], [data-delete], [data-close], [data-dir], [data-put-back]');
     if (act) return rowAction(act);
     if (e.target.closest('.editor')) return;
     const row = state.edit ? e.target.closest('[data-row]') : null;
@@ -1043,9 +1258,10 @@
       row.classList.toggle('picked', Boolean(state.picked[id]));
       return renderBulk();
     }
-    if (!e.target.closest('#moreBtn')) return;
-    state.shown += PAGE;
-    renderList();
+    if (e.target.closest('#moreBtn')) { state.shown += PAGE; return renderList(); }
+    // Anywhere else on a row opens it for editing, unless the click ended a text selection.
+    const line = e.target.closest('[data-tx]');
+    if (line && !e.target.closest('button, a, select') && !String(window.getSelection())) { const id = line.getAttribute('data-tx'); if (state.open === id) closeEditor(); else openEditor(id); }
   });
   // A merchant logo that fails to load falls back to the merchant's initial.
   $('txList').addEventListener('error', e => {
@@ -1058,41 +1274,35 @@
 
   $('csvBtn').addEventListener('click', downloadCsv);
 
-  // One transaction: change its date, or delete it. Both stay on this computer and can be undone.
+  // The editor's own buttons. Deleting stays on this computer and can be undone, like every other change.
   async function rowAction(el) {
-    if (el.hasAttribute('data-more')) {
-      const id = el.getAttribute('data-more');
-      state.open = state.open === id ? null : id;
-      renderList();
-      const input = $('rowDate');
-      if (input) input.focus();
-      return;
+    const d = state.draft;
+    if (el.hasAttribute('data-more')) { const id = el.getAttribute('data-more'); return state.open === id ? closeEditor() : openEditor(id); }
+    if (el.hasAttribute('data-close')) return closeEditor();
+    if (el.hasAttribute('data-dir')) { d.dir = el.getAttribute('data-dir'); redrawEditor(); return $('txForm').querySelector('[data-dir="' + d.dir + '"]').focus(); }
+    if (el.hasAttribute('data-put-back')) {
+      const field = el.getAttribute('data-put-back'), bank = txById(state.open).bank;
+      if (field === 'name') d.name = bank.name;
+      else if (field === 'date') d.date = bank.date;
+      else { d.paid = plain(bank.amount); d.dir = bank.amount > 0 ? 'in' : 'out'; d.currency = state.data.currency; d.main = ''; d.guessed = false; }
+      return redrawEditor({ name: 'eName', date: 'eDate', amount: 'ePaid' }[field]);
     }
-    if (el.hasAttribute('data-close')) { state.open = null; return renderList(); }
+    const id = el.getAttribute('data-delete'), t = txById(id);
     try {
-      if (el.hasAttribute('data-save-date') || el.hasAttribute('data-reset-date')) {
-        const reset = el.hasAttribute('data-reset-date');
-        const id = el.getAttribute(reset ? 'data-reset-date' : 'data-save-date');
-        const value = reset ? null : $('rowDate').value;
-        if (!reset && !value) return notice('Pick a date first.', true);
-        const r = await api('/api/set-date', { id: id, date: value });
-        state.open = null;
-        await reload();
-        const outside = r.date < state.from || r.date > state.to;
-        notice(esc(r.name) + ' is now dated ' + esc(fullDay(r.date)) + (outside ? ', which is outside the dates shown.' : '.'));
-      } else if (el.hasAttribute('data-delete')) {
-        const id = el.getAttribute('data-delete');
-        const t = state.data.transactions.find(x => String(x.id) === id);
-        await api('/api/delete', { ids: [id] });
-        state.open = null;
-        await reload();
-        notice('Deleted ' + esc(t ? t.name : 'the transaction') + ' from the app.' + undoButton([id]));
-      }
+      await api('/api/delete', { ids: [id] });
+      state.open = null; state.draft = null;
+      await reload();
+      notice('Deleted ' + esc(t ? t.name : 'the transaction') + ' from the app.' + undoButton([id]));
     } catch (err) { notice(esc(err.message), true); }
   }
 
   const undoButton = ids => ' <button type="button" class="link" data-undo="' + esc(ids.join(',')) + '">Undo</button>';
   $('notice').addEventListener('click', async e => {
+    if (e.target.closest('[data-undo-edit]') && undoEdit) {
+      const back = undoEdit; undoEdit = null;
+      try { const r = await api('/api/edit', back); await reload(); notice(esc(r.name) + ' is back to how it was.'); } catch (err) { notice(esc(err.message), true); }
+      return;
+    }
     const undo = e.target.closest('[data-undo]');
     if (!undo) return;
     try {
@@ -1138,7 +1348,7 @@
   });
 
   // Edit multiple: tick rows, choose a category, apply it to just those transactions.
-  $('editBtn').addEventListener('click', () => { state.edit = !state.edit; state.picked = {}; renderList(); });
+  $('editBtn').addEventListener('click', () => { state.edit = !state.edit; state.picked = {}; state.open = null; state.draft = null; renderList(); });
   $('bulkDone').addEventListener('click', () => { state.edit = false; state.picked = {}; renderList(); });
   $('bulkAll').addEventListener('click', () => {
     const rows = listRows(), all = Object.keys(state.picked).length === rows.length;
@@ -1179,10 +1389,15 @@
   // Two pages share the window: the cash flow (chart and transactions) and the budgets.
   const PAGES = { flow: 'Cash flow', budgets: 'Budgets', accounts: 'Accounts', settings: 'Settings', setup: 'Add an account' };
   // With no accounts yet, the cash flow page has nothing to draw, so the setup guide stands in for it.
+  // Then the welcome takes the whole window: no sidebar and no title bar until there is something to show.
   function showPage() {
     const empty = !state.data || state.data.mode !== 'live';
+    // The setup guide keeps the window to itself until it is finished, though accounts have arrived by then.
+    const guiding = state.page === 'setup' && document.body.getAttribute('data-guiding') === 'yes';
+    const welcome = guiding || (Boolean(state.data) && empty && (state.page === 'flow' || state.page === 'setup'));
     $('setup').hidden = !(state.page === 'setup' || (state.page === 'flow' && empty));
     $('pageTitle').textContent = empty && (state.page === 'flow' || state.page === 'setup') ? 'Welcome' : PAGES[state.page];
+    document.body.setAttribute('data-welcome', welcome ? 'yes' : 'no');
   }
   // `part` picks a section of the Settings page, as in goto('settings', 'ai').
   function goto(page, part) {
@@ -1261,7 +1476,7 @@
   // What the chat panel (chat.js) needs from this page.
   window.brooklet = {
     api: api, esc: esc, reload: reload, ready: firstLoad, redraw: () => { if (state.data) renderChart(); },
-    connect: connect, cancelLink: cancelLink, useSample: useSample, sync: sync, ago: ago, categoryOptions: categoryOptions, desktop: desktop,
+    connect: connect, useTool: useTool, needsAi: needsAi, needsBudgets: needsBudgets, nextQuestion: nextQuestion, suggestBudgets: suggestBudgets, roundUp: roundUp, saveAi: saveAi, showPage: showPage, cancelLink: cancelLink, useSample: useSample, sync: sync, ago: ago, categoryOptions: categoryOptions, desktop: desktop,
     open: openOutside, saveFile: saveFile, ask: ask, comma: comma, busy: () => state.busy, pickAccount: pickAccount, day: fullDay, typing: typing, localDay: stamp => iso(new Date(stamp)),
     money: money, tidy: tidy, notice: notice, goto: goto, data: () => state.data, page: () => state.page,
     refresh: () => { if (state.data) renderAll(); },

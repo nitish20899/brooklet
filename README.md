@@ -54,8 +54,9 @@ Most money apps ask you to hand your bank sign-in and every transaction you make
 | | |
 |---|---|
 | **One picture of your month** | What came in, what went out, and what is left, then a chart of income flowing into your categories. Pick this month, last month or any dates. Click a category to see just its transactions. |
+| **Yours to correct** | Click any transaction to change its name, category, date, amount or currency, or to delete it. What the bank sent is kept, so every change can be put back. |
 | **Every account in one place** | Connect as many banks as you like. See them all together or one at a time, refresh one, reconnect it when a sign-in expires, rename it, remove it. |
-| **A guide for the first ten minutes** | First run walks you through getting free Plaid keys and connecting your bank, step by step, and checks the keys before you get to your bank's page. No documentation needed. |
+| **A welcome, then a guide** | The first time you open it, Brooklet shows what it does and asks how you want to start. Choose your bank and it walks you through getting free Plaid keys and connecting, step by step, checking the keys before you get to your bank's page. Then it asks whether you want AI, and whether you want budgets; either can be skipped. No documentation needed. |
 | **Budgets that sit on the chart** | Give a category a monthly cap and see, on the same chart, what is left and what went over. |
 | **Categories that stay right** | Change a category once and the app remembers it for that merchant. Add rules of your own ("anything with *farm stand* in it is Groceries"), which apply to new transactions as they arrive. |
 | **An assistant that asks first** | "Where did my money go in November?" "Put my coffee under Coffee Shops and cap it at $40." It proposes changes as a list; nothing happens until you approve. |
@@ -66,7 +67,10 @@ Most money apps ask you to hand your bank sign-in and every transaction you make
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/setup-guide.png" alt="The setup guide: paste your two Plaid keys, with a sketch of where to find them"><br><sub><b>The setup guide.</b> Four steps from nothing to a connected bank.</sub></td>
+<td colspan="2"><img src="docs/images/welcome.png" alt="The welcome a new person sees: what Brooklet does, a chart of a made-up month, a Get started button, and four points: your data stays on this computer, AI that can run locally, your own Plaid account, built in Rust"><br><sub><b>The welcome.</b> What a new person sees first: what the app does, what sets it apart, then how to start.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/setup-guide.png" alt="The setup guide: paste your two Plaid keys, with a sketch of where to find them"><br><sub><b>The setup guide.</b> Step by step from nothing to a connected bank, then AI and budgets if you want them.</sub></td>
 <td width="50%"><img src="docs/images/accounts.png" alt="The Accounts page listing a bank and its accounts, with the things you can do to each"><br><sub><b>Accounts.</b> Every bank, what it holds, and what you can do with it.</sub></td>
 </tr>
 <tr>
@@ -114,7 +118,7 @@ If you would rather not trust a download at all, [build the app yourself](#build
 
 ## Three ways to get your money in
 
-When you first open Brooklet it offers all three, and you can mix them later: a connected bank, a file from another, and cash you type in.
+When you first open Brooklet it welcomes you and offers all three, and you can mix them later: a connected bank, a file from another, and cash you type in.
 
 | | | |
 |---|---|---|
@@ -124,7 +128,7 @@ When you first open Brooklet it offers all three, and you can mix them later: a 
 
 ## The AI assistant
 
-Optional, and off until you choose a provider in **Settings > AI**.
+Optional, and off until you choose a provider. The setup guide asks once; **Settings > AI** is there any time after.
 
 | Runs on your computer | Runs in the cloud, with your own key |
 |---|---|

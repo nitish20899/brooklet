@@ -15,7 +15,7 @@ const ROOT = path.join(__dirname, '..');
 const NAME = 'Brooklet';
 // E2E_BASE moves every port, so two runs can go side by side.
 const BASE = Number(process.env.E2E_BASE) || 4391;
-const FAKE = BASE, APP = BASE + 1, APP2 = BASE + 2, LLM = BASE + 4;
+const FAKE = BASE, APP = BASE + 1, APP2 = BASE + 2, APP3 = BASE + 3, LLM = BASE + 4;
 const WINDOWS = process.platform === 'win32';
 // The server under test: the debug build, unless BROOKLET_BIN names another (a release build, say).
 const BIN = path.resolve(process.env.BROOKLET_BIN || path.join(process.env.CARGO_TARGET_DIR || path.join(ROOT, 'target'), 'debug', WINDOWS ? 'brooklet.exe' : 'brooklet'));
@@ -27,9 +27,10 @@ const VERSION = fs.readFileSync(path.join(ROOT, 'Cargo.toml'), 'utf8').match(/^v
 const SERVER = 'the server';
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-e2e-'));
 const dataDir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'app-e2e-ai-'));
+const dataDir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'app-e2e-ask-'));
 const kids = [];
 const flagFile = name => path.join(__dirname, name);
-const FLAGS = ['.fake-ai-signed-out', '.fake-ai-filing-broken', '.fake-cli-extra', '.fake-plaid-cancel'];
+const FLAGS = ['.fake-ai-signed-out', '.fake-ai-filing-broken', '.fake-cli-extra', '.fake-plaid-cancel', '.fake-plaid-no-return'];
 
 function start(file, env, ready) {
   return new Promise((resolve, reject) => {
@@ -79,10 +80,11 @@ async function main() {
     const csp = page.headers.get('content-security-policy');
     assert.match(csp, /script-src 'self';/);
     assert.match(csp, /connect-src 'self';/);
-    for (const file of ['/app.js', '/chat.js', '/budgets.js', '/settings.js', '/accounts.js', '/setup.js', '/theme.js', '/styles.css', '/icon.svg']) assert.equal((await fetch(a.base + file)).status, 200, file);
+    for (const file of ['/app.js', '/chat.js', '/budgets.js', '/settings.js', '/accounts.js', '/setup.js', '/linked.html', '/linked.js', '/theme.js', '/styles.css', '/icon.svg']) assert.equal((await fetch(a.base + file)).status, 200, file);
     const d = await a.data();
     assert.deepEqual([d.mode, d.sample, d.transactions, d.items, d.currency, d.app.name], ['empty', false, [], [], 'USD', NAME]);
     assert.deepEqual([d.plaid.configured, d.ai.provider, d.ai.available], [false, 'off', false]);
+    assert.deepEqual([d.plaid.toolLinks, d.settings.welcomed, d.settings.aiAsked, d.settings.budgetsAsked], [0, false, false, false], 'a new person: nothing found, not welcomed yet, and not asked about AI or budgets');
     assert.ok(d.categories.length > 40 && d.categories.every(c => c.code && c.label && c.emoji && d.groups[c.group]));
   });
 
@@ -253,10 +255,17 @@ async function main() {
     assert.equal(begun.body.url, 'https://secure.plaid.test/hl/link-test-token');
     const made = (await seen()).pop();
     assert.equal(made.path, '/link/token/create');
-    assert.deepEqual([made.body.products, made.body.country_codes, made.body.transactions.days_requested, made.body.hosted_link, made.body.client_name, made.body.redirect_uri],
-      [['transactions'], ['CA', 'US'], 730, {}, NAME, undefined]);
+    assert.deepEqual([made.body.products, made.body.country_codes, made.body.transactions.days_requested, made.body.client_name, made.body.redirect_uri],
+      [['transactions'], ['CA', 'US'], 730, NAME, undefined]);
+    // Plaid is told where to send the person when they are done: a page this app serves on this computer.
+    assert.deepEqual(made.body.hosted_link, { completion_redirect_uri: a.base + '/linked.html?id=' + begun.body.id });
+    const landed = await fetch(made.body.hosted_link.completion_redirect_uri);
+    assert.deepEqual([landed.status, landed.headers.get('content-type')], [200, 'text/html; charset=utf-8']);
+    assert.match(await landed.text(), /linked\.js/);
     assert.match(made.body.user.client_user_id, /^local-/);
     assert.deepEqual((await a.post('/api/link/check', { id: begun.body.id })).body, { done: false }, 'still on Plaid\'s page');
+    assert.deepEqual((await a.post('/api/link/check', { id: begun.body.id })).body, { done: false, finished: true }, 'done there: said at once, before anything is fetched');
+    assert.equal((await a.data()).items.filter(i => i.source === 'plaid').length, 0);
     const done = await a.post('/api/link/check', { id: begun.body.id });
     assert.deepEqual(done.body, { done: true, added: 5, modified: 0, removed: 0, banks: ['First Test Bank'] });
     assert.equal((await a.post('/api/link/check', { id: begun.body.id })).body.code, 'LINK_EXPIRED', 'an attempt is used once');
@@ -285,11 +294,15 @@ async function main() {
   });
 
   await step('applies new, changed and removed transactions on the next sync', async () => {
+    // Changed while it was still pending. The bank gives it a new id when it settles.
+    assert.equal((await a.post('/api/edit', { id: 't5', name: 'Coffee with Sam', category: 'ENTERTAINMENT_SPORTING_EVENTS_AMUSEMENT_PARKS_AND_MUSEUMS' })).status, 200);
     const r = await a.post('/api/sync', {});
     assert.deepEqual([r.body.added, r.body.modified, r.body.removed, r.body.errors.length], [1, 1, 1, 0]);
     const d = await a.data();
     assert.equal(byId(d, 't5'), undefined);
-    assert.equal(byId(d, 't6').pending, false);
+    assert.deepEqual([byId(d, 't6').pending, byId(d, 't6').name, byId(d, 't6').cat, byId(d, 't6').bank], [false, 'Coffee with Sam', 'ENTERTAINMENT_SPORTING_EVENTS_AMUSEMENT_PARKS_AND_MUSEUMS', { name: 'STARBUCKS' }], 'what was changed about it moved along');
+    await a.post('/api/edit', { id: 't6', name: 'STARBUCKS', category: '' });
+    assert.deepEqual([byId(await a.data(), 't6').bank, byId(await a.data(), 't6').label], [undefined, 'Coffee Shops']);
     assert.equal(byId(d, 't3').amount, -82.5);
     const again = await a.post('/api/sync', {});
     assert.deepEqual([again.body.added, again.body.modified, again.body.removed], [0, 0, 0]);
@@ -301,9 +314,10 @@ async function main() {
     const begun = await a.post('/api/link/start', { item: 'item-test-1' });
     assert.equal(begun.body.url, 'https://secure.plaid.test/hl/link-update-token');
     const made = (await seen()).pop();
-    assert.deepEqual([made.body.access_token, made.body.products, made.body.hosted_link], ['access-test-token', undefined, {}]);
+    assert.deepEqual([made.body.access_token, made.body.products, made.body.hosted_link], ['access-test-token', undefined, { completion_redirect_uri: a.base + '/linked.html?id=' + begun.body.id }]);
     assert.deepEqual(made.body.update, { account_selection_enabled: true }, 'the same page lets you change which accounts are shared');
     assert.deepEqual((await a.post('/api/link/check', { id: begun.body.id })).body, { done: false });
+    assert.deepEqual((await a.post('/api/link/check', { id: begun.body.id })).body, { done: false, finished: true });
     const done = (await a.post('/api/link/check', { id: begun.body.id })).body;
     assert.deepEqual([done.done, done.repaired, done.added], [true, true, 0]);
     assert.equal((await a.post('/api/link/start', { item: 'nope' })).status, 404);
@@ -314,9 +328,18 @@ async function main() {
       const count = (await a.data()).transactions.length;
       const second = await a.post('/api/link/start', {});
       await a.post('/api/link/check', { id: second.body.id });
+      assert.deepEqual((await a.post('/api/link/check', { id: second.body.id })).body, { done: false, finished: true });
       assert.deepEqual((await a.post('/api/link/check', { id: second.body.id })).body, { done: true, cancelled: true });
       assert.equal((await a.data()).transactions.length, count);
     } finally { fs.rmSync(flagFile('.fake-plaid-cancel'), { force: true }); }
+
+    // Should Plaid not take the return address, the bank can still be connected without one.
+    fs.writeFileSync(flagFile('.fake-plaid-no-return'), '');
+    try {
+      const third = await a.post('/api/link/start', {});
+      assert.deepEqual([third.status, third.body.url], [200, 'https://secure.plaid.test/hl/link-test-token']);
+      assert.deepEqual((await seen()).slice(-2).map(c => [c.path, Boolean(c.body.hosted_link.completion_redirect_uri)]), [['/link/token/create', true], ['/link/token/create', false]]);
+    } finally { fs.rmSync(flagFile('.fake-plaid-no-return'), { force: true }); }
   });
 
   await step('one bank can be refreshed by itself, and given a name of your own', async () => {
@@ -342,7 +365,7 @@ async function main() {
     const before = await a.data();
     const saved = (await a.post('/api/backup', {})).body;
     const files = Object.keys(saved.files).sort();
-    assert.deepEqual([saved.version, files], [VERSION, ['budgets.json', 'categories.json', 'choices.json', 'items.json', 'settings.json', 'transactions.json']]);
+    assert.deepEqual([saved.version, files], [VERSION, ['budgets.json', 'categories.json', 'choices.json', 'edits.json', 'items.json', 'settings.json', 'transactions.json']]);
     assert.doesNotMatch(JSON.stringify(saved), /test-secret|test-client-id/);
     assert.equal((await a.post('/api/erase', {})).status, 400, 'erasing asks for the word');
     assert.equal((await a.data()).transactions.length, before.transactions.length);
@@ -383,9 +406,17 @@ async function main() {
   const b = client(APP2);
   const get2 = p => b.get(p).then(r => r.body), post2 = b.post;
 
+  await step('a bank link the Plaid command-line tool holds is offered, and taken up only when asked for', async () => {
+    const offered = await b.data();
+    assert.deepEqual([offered.mode, offered.items.length, offered.plaid.toolLinks], ['empty', 0, 1], 'found and counted, nothing added');
+    assert.deepEqual((await post2('/api/sync', {})).body, { added: 0, modified: 0, removed: 0, errors: [] }, 'a refresh does not take it up either');
+    assert.deepEqual([(await b.data()).mode, fs.existsSync(path.join(dataDir2, 'items.json'))], ['empty', false]);
+    assert.deepEqual((await post2('/api/import-cli', {})).body, { imported: 1 });
+  });
+
   await step('reuses a bank link the Plaid command-line tool already holds, reading through the tool', async () => {
     const before = await b.data();
-    assert.equal(before.mode, 'live');
+    assert.deepEqual([before.mode, before.plaid.toolLinks], ['live', 0]);
     assert.deepEqual([before.plaid.configured, (await get2('/api/settings')).plaid.source], [true, 'env'], 'keys in the environment work too');
     assert.deepEqual(before.items.map(i => [i.id, i.institution, i.source, i.lastSync]), [['item-cli-1', 'Maple Test Bank', 'cli', null]]);
     const calls = (await seen()).length;
@@ -466,6 +497,49 @@ async function main() {
   });
 
   // (How an average month is worked out is tested inside the server itself: crates/brooklet/src/budgets.rs.)
+
+  await step('any part of a transaction can be changed, a sync keeps it, and it can all be put back', async () => {
+    const before = byId(await b.data(), 'c5'), total = async () => (await b.data()).spending.cats.reduce((s, c) => s + (c.months['2026-12'] || 0), 0), was = await total();
+    const r = await post2('/api/edit', { id: 'c5', name: '  Coffee <b>with</b>  Sam ', amount: -30, foreign: { amount: 20, currency: 'EUR' }, date: '2026-12-08', category: 'ENTERTAINMENT_SPORTING_EVENTS_AMUSEMENT_PARKS_AND_MUSEUMS' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await post2('/api/sync', {});
+    let t = byId(await b.data(), 'c5');
+    assert.deepEqual([t.amount, t.date, t.cat, t.foreign, t.bank], [-30, '2026-12-08', 'ENTERTAINMENT_SPORTING_EVENTS_AMUSEMENT_PARKS_AND_MUSEUMS', { amount: 20, currency: 'EUR' }, { name: before.name, amount: before.amount, date: before.date }]);
+    assert.match(t.name, /^Coffee .*Sam$/); assert.doesNotMatch(t.name, /[<>]/);
+    assert.equal(Math.round((await total() - was) * 100), Math.round((-before.amount * -1 + 30) * 100), 'the totals follow the changed amount');
+    // Money the other way moves it to the other side of the books.
+    await post2('/api/edit', { id: 'c5', amount: 30, category: '' });
+    t = byId(await b.data(), 'c5');
+    assert.deepEqual([t.amount, t.foreign], [30, { amount: 20, currency: 'EUR' }], 'what is left out stays as it was');
+    await post2('/api/edit', { id: 'c5', amount: 30, foreign: null });
+    assert.equal(byId(await b.data(), 'c5').foreign, undefined);
+    // A rule finds it by the bank's wording and by the new name.
+    for (const text of ['tim hortons', 'sam']) assert.ok((await post2('/api/rules', { preview: { text: text, when: 'any' } })).body.examples.includes(t.name), text);
+    // Every value of the bank's given back leaves no trace.
+    await post2('/api/edit', { id: 'c5', name: before.name, amount: before.amount, date: before.date });
+    assert.deepEqual(byId(await b.data(), 'c5'), before);
+    // Nothing is saved when any part of it is wrong.
+    for (const bad of [{ name: '  ' }, { amount: 0 }, { amount: 'lots' }, { amount: 1e12 }, { date: '2026-02-30' }, { category: 'NOPE' }, { amount: -5, foreign: { amount: 4, currency: 'XXX' } }, { amount: -5, foreign: { amount: 0, currency: 'EUR' } }, { foreign: { amount: 4, currency: 'EUR' } }, {}])
+      assert.equal((await post2('/api/edit', Object.assign({ id: 'c5' }, 'name' in bad || !Object.keys(bad).length ? {} : { name: 'Half saved' }, bad))).status, 400, JSON.stringify(bad));
+    assert.deepEqual(byId(await b.data(), 'c5'), before);
+    assert.equal((await post2('/api/edit', { id: 'nope', name: 'x' })).status, 404);
+  });
+
+  await step('a name and a category can be for every transaction from a merchant', async () => {
+    const d0 = await b.data(), one = byId(d0, 'c1'), kin = d0.transactions.filter(t => t.merchant === one.merchant).map(t => t.id);
+    const r = await post2('/api/edit', { id: 'c1', name: 'The grocer', category: 'GENERAL_MERCHANDISE_GIFTS_AND_NOVELTIES', all: true });
+    assert.deepEqual([r.status, r.body.name, r.body.count], [200, 'The grocer', kin.length]);
+    let d = await b.data();
+    assert.ok(kin.every(id => byId(d, id).name === 'The grocer' && byId(d, id).label === 'Gifts'));
+    assert.deepEqual(d.transactions.filter(t => t.name === 'The grocer').map(t => t.id).sort(), kin.slice().sort(), 'and nothing else');
+    // One of them can still go its own way, back to the bank's name included.
+    await post2('/api/edit', { id: 'c1', name: one.name });
+    assert.equal(byId(await b.data(), 'c1').name, one.name);
+    assert.deepEqual(Object.values((await post2('/api/backup', {})).body.files['names.json']), ['The grocer'], 'names are part of a backup');
+    await post2('/api/edit', { id: 'c1', name: one.name, category: '', all: true });
+    d = await b.data();
+    assert.deepEqual(kin.map(id => byId(d, id)), kin.map(id => byId(d0, id)));
+  });
 
   await step('keeps a monthly budget per spending category, and nothing else', async () => {
     const d = await b.data();
@@ -687,6 +761,19 @@ async function main() {
     });
   }
 
+  await step('the chat can rename a transaction and correct its amount, once approved', async () => {
+    const before = byId(await b.data(), 'c5'), r = await ask('correct the coffee');
+    assert.deepEqual([r.body.actions.map(x => [x.type, x.id, x.name || x.amount]), r.body.skipped], [[['rename', 'c5', r.body.actions[0].name], ['set_amount', 'c5', 9.75]], 3]);
+    assert.match(r.body.actions[0].summary, /^Rename Tim Hortons \(2026-12-07\) to “Coffee .*run/);
+    assert.match(r.body.actions[1].summary, /^Change Tim Hortons \(2026-12-07\) from \$[\d.]+ to \$9\.75$/);
+    assert.deepEqual(byId(await b.data(), 'c5'), before, 'nothing changes until approved');
+    assert.equal((await post2('/api/ai/apply', { actions: r.body.actions })).body.applied, 2);
+    const t = byId(await b.data(), 'c5');
+    assert.deepEqual([t.amount, t.name, t.bank.name], [-9.75, r.body.actions[0].name, 'Tim Hortons']);
+    await post2('/api/edit', { id: 'c5', name: before.name, amount: before.amount });
+    assert.deepEqual(byId(await b.data(), 'c5'), before);
+  });
+
   await step('the chat can set budgets and create a category of your own, once approved', async () => {
     let r = await ask('plan my budgets');
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -895,11 +982,53 @@ async function main() {
     const r = await post2('/api/disconnect', { item: 'item-cli-1' });
     assert.deepEqual(r.body, { warning: null, kept: true });
     assert.equal(await removals(), count);
-    assert.equal((await b.data()).mode, 'empty');
+    let d = await b.data();
+    assert.deepEqual([d.mode, d.plaid.toolLinks], ['empty', 1], 'gone from the app, and on offer again');
     await post2('/api/sync', {});
-    assert.equal((await b.data()).mode, 'empty');
+    d = await b.data();
+    assert.deepEqual([d.mode, d.plaid.toolLinks], ['empty', 1]);
     assert.deepEqual((await post2('/api/import-cli', {})).body, { imported: 1 });
-    assert.equal((await b.data()).mode, 'live');
+    d = await b.data();
+    assert.deepEqual([d.mode, d.plaid.toolLinks], ['live', 0]);
+  });
+
+  await step('an AI found on this computer is offered, and nothing is used until someone says so', async () => {
+    const tool = path.join(__dirname, 'fake-ai.js');
+    fs.writeFileSync(path.join(dataDir3, 'settings.json'), JSON.stringify({ ai: { cliPath: tool, urls: { ollama: 'http://127.0.0.1:' + (LLM + 1), lmstudio: 'http://127.0.0.1:9' } } }));
+    await start(SERVER, Object.assign({}, CLEAN, { PORT: String(APP3), DATA_DIR: dataDir3, AI_CLI: '' }), NAME + ' is running');
+    const c = client(APP3), offered = async () => (await c.get('/api/settings')).body.ai.providers.some(p => p.id === 'cli');
+    let d = await c.data();
+    assert.deepEqual([d.ai.provider, d.ai.available, d.settings.aiAsked], ['off', false, false]);
+    if (!WINDOWS) assert.equal(await offered(), true, 'the command-line tool is on the list');
+    // Looking says what is running and how many models it has, and chooses nothing.
+    assert.deepEqual((await c.post('/api/ai/look', {})).body, { found: [{ id: 'ollama', models: 2 }] });
+    d = await c.data();
+    assert.deepEqual([d.ai.provider, d.settings.aiAsked], ['off', false]);
+    // The answer is remembered, whichever it is.
+    await c.post('/api/settings', { aiAsked: true });
+    d = await c.data();
+    assert.deepEqual([d.ai.provider, d.settings.aiAsked], ['off', true]);
+    // A first set of budgets goes by the last two whole months, and the AI is sent those two and no others.
+    const csv = 'Date,Description,Amount\n' + ['2026-08-02', '2026-09-05', '2026-10-05', '2026-11-05', '2026-12-05'].map((day, i) => day + ',Super C,-' + (100 + i * 10)).join('\n') + '\n';
+    await c.post('/api/import/csv', { text: csv, account: 'A file', options: {}, commit: true });
+    d = await c.data();
+    assert.deepEqual([d.settings.budgetsAsked, d.spending.recent], [false, [{ key: '2026-10', partial: false }, { key: '2026-11', partial: false }]]);
+    await c.post('/api/settings', { ai: { provider: 'ollama', model: 'large:27b', smallModel: 'tiny:1b' } });
+    assert.equal((await c.post('/api/ai/budgets', { months: 2 })).status, 200);
+    const sent = JSON.stringify((await llmSeen(LLM + 1)).pop().body);
+    assert.match(sent, /code \| category \| group \| 2026-10 \| 2026-11 \| cap set now/);
+    assert.doesNotMatch(sent, /2026-0[89]|2026-12 |2026-12\*/, 'no other month');
+    await c.post('/api/settings', { budgetsAsked: true });
+    d = await c.data();
+    assert.deepEqual([d.settings.budgetsAsked, d.budgets], [true, {}], 'asked, and nothing set by asking');
+    fs.writeFileSync(path.join(dataDir3, 'settings.json'), JSON.stringify({ ai: { cliPath: tool } }));
+    // Where the tool has been filing since before the app asked, it carries on.
+    if (!WINDOWS) {
+      fs.writeFileSync(path.join(dataDir3, 'auto.json'), JSON.stringify({ since: '2026-01-01T00:00:00.000Z', seen: { a: 1 }, filed: {}, last: null }));
+      assert.equal((await c.data()).ai.provider, 'cli');
+      await c.post('/api/settings', { ai: { provider: 'off' } });
+      assert.equal((await c.data()).ai.provider, 'off', 'and off is off');
+    }
   });
 
   console.log('\n' + passed + ' checks passed.');
@@ -908,6 +1037,6 @@ async function main() {
 main().then(() => 0, e => { console.error('\nFAILED: ' + (e.stack || e.message)); return 1; }).then(code => {
   kids.forEach(k => k.kill());
   FLAGS.forEach(f => fs.rmSync(flagFile(f), { force: true }));
-  [dataDir, dataDir2].forEach(d => fs.rmSync(d, { recursive: true, force: true }));
+  [dataDir, dataDir2, dataDir3].forEach(d => fs.rmSync(d, { recursive: true, force: true }));
   process.exit(code);
 });

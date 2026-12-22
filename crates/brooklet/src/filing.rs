@@ -85,6 +85,7 @@ impl Core {
             }
         };
         let edits = self.store.map("edits.json")?;
+        let overlay = self.overlay()?;
         let choices = self.store.map("choices.json")?;
         let mine = self.rules()?;
         let rule_for = Matcher::new(&mine);
@@ -125,14 +126,14 @@ impl Core {
             newest_first(&mut rows, |t| js::get(t, "date"));
             let t = rows[0];
             // Your own category for this merchant, or a rule of yours, already covers it.
-            if chosen(&k) || rule_for.find(t).is_some() {
+            if chosen(&k) || rule_for.find(&overlay.shown(t)).is_some() {
                 list_in(&mut st, "seen").insert(k, json!(1));
                 touched = true;
                 continue;
             }
             // What the app would file it under by itself (the bank's category, or the keyword rules) goes
             // along as a first guess: the model keeps it when it fits and corrects it when it does not.
-            let first = own_class(&cats, t);
+            let first = own_class(&cats, t, js::number(js::get(&overlay.shown(t), "amount")));
             let hint = match js::get(t, "detailed").filter(|d| js::truthy(d)) {
                 Some(detailed) => js::string(Some(detailed)),
                 None => js::at(t, "legacy")

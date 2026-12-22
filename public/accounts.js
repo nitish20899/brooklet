@@ -167,7 +167,7 @@
       try {
         const r = await app.api('/api/disconnect', { item: el.getAttribute('data-remove') });
         await app.reload();
-        say(r.warning || (r.kept ? 'Removed from the app. The bank link itself is still kept by the Plaid command-line tool.' : 'Removed, along with its transactions.'), Boolean(r.warning));
+        say(r.warning || (r.kept ? 'Removed from the app. The bank link itself is still kept by the Plaid command-line tool, and is offered again under Add an account.' : 'Removed, along with its transactions.'), Boolean(r.warning));
       } catch (err) { say(err.message, true); }
       return paint();
     }
@@ -192,6 +192,8 @@
         const r = await app.api('/api/import/csv', { text: csv.text, account: csv.name, options: csv.report.options, commit: true });
         csv = null;
         await app.reload();
+        const next = app.nextQuestion(); // what the setup guide has not asked yet: AI, then budgets, each once
+        if (next) return app.goto('setup', next);
         app.goto('flow');
         return app.notice('Imported ' + r.imported + (r.imported === 1 ? ' transaction' : ' transactions') + ' into ' + esc(r.account) + '.' + (app.data().ai.available ? ' The AI is filing the ones without a category.' : ' Click any category in the list to change it; your choice is remembered for that merchant.'));
       }

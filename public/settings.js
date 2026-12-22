@@ -89,16 +89,9 @@
     if (get('setSmall')) body.smallModel = get('setSmall').value;
     aiBusy = true; paint();
     try {
-      await save({ ai: body });
+      const saved = await app.saveAi(body, { aiAsked: true });
+      view = saved.view; aiStatus = saved.status;
       draft = null;
-      aiStatus = id === 'off' ? null : await app.api('/api/ai/status?fresh=1');
-      // The provider's own suggestion is saved when nothing was chosen, so the app has a model to use.
-      if (aiStatus && aiStatus.ready && (!body.model || !body.smallModel)) {
-        const fill = {};
-        if (!body.model && aiStatus.suggested.model) fill.model = aiStatus.suggested.model;
-        if (!body.smallModel && (aiStatus.suggested.small || aiStatus.suggested.model)) fill.smallModel = aiStatus.suggested.small || aiStatus.suggested.model;
-        if (Object.keys(fill).length) await save({ ai: Object.assign({ provider: id }, fill) });
-      }
       const chosen = view.ai.models[id] || {};
       say(id === 'off' ? 'AI is off.' : !aiStatus || !aiStatus.ready ? null : chosen.model || aiStatus.suggested.model ? 'Saved. ' + view.ai.providers.find(x => x.id === id).label + ' is ready: open Ask AI to try it.' : 'Connected. Now pick a model for your questions below, and save again.');
       await app.reload();

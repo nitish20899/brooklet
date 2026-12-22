@@ -15,6 +15,7 @@ pub mod categories;
 pub mod changes;
 pub mod csv;
 pub mod data;
+pub mod edits;
 pub mod error;
 pub mod filing;
 pub mod http;
@@ -47,6 +48,8 @@ pub trait Desktop: Send + Sync + 'static {
     fn open_url(&self, url: &str) -> Result<(), String>;
     /// Returns where the file was saved, or `None` when the person closed the window without saving.
     fn save_file(&self, suggested_name: &str, contents: &[u8]) -> Result<Option<PathBuf>, String>;
+    /// Brings the app's window to the front: the person has finished on a page in their browser.
+    fn come_forward(&self);
 }
 
 pub struct Options {
@@ -117,7 +120,8 @@ pub async fn start(options: Options) -> io::Result<Running> {
     let port = listener.local_addr()?.port();
     app.port.store(port, Ordering::Relaxed);
 
-    // Pick up a bank link the Plaid command-line tool already holds before the first page load.
+    // Look for bank links the Plaid command-line tool already holds before the first page load. Where the
+    // tool is already in use they are picked up; anywhere else the page offers them and waits to be told.
     let first = app.reserve().await;
     let early = app.clone();
     tokio::spawn(async move {

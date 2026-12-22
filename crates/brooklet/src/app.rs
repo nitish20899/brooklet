@@ -33,11 +33,12 @@ pub const COUNTRIES: [&str; 18] = [
 ];
 
 /// Everything a backup holds: all the files except the keys in secrets.json.
-pub const BACKED_UP: [&str; 11] = [
+pub const BACKED_UP: [&str; 12] = [
     "items.json",
     "transactions.json",
     "choices.json",
     "edits.json",
+    "names.json",
     "budgets.json",
     "categories.json",
     "rules.json",
@@ -61,6 +62,10 @@ pub struct Linking {
     pub token: Value,
     pub item: Option<String>,
     pub started: i64,
+    /// Plaid has said the person is done there; what came of it is picked up on the next look.
+    pub finished: bool,
+    /// The desktop app's window has been brought to the front for this attempt.
+    pub forward: bool,
 }
 
 /// What the synchronous parts of the server work on. Only ever touched inside `App::tick`.
@@ -75,6 +80,9 @@ pub struct Core {
     pub auto_running: bool,
     /// provider id -> when it was asked, and what it said about itself
     pub ai_cache: HashMap<String, (i64, Arc<Status>)>,
+    /// How many bank links the Plaid command-line tool holds that the app does not show. The page
+    /// offers them; none is taken up until the person says so.
+    pub tool_links: usize,
 }
 
 pub struct App {
@@ -114,6 +122,7 @@ impl App {
                 linking: HashMap::new(),
                 auto_running: false,
                 ai_cache: HashMap::new(),
+                tool_links: 0,
             }),
             queue: Arc::new(tokio::sync::Mutex::new(())),
             http,

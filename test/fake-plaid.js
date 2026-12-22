@@ -23,7 +23,7 @@ const PAGES = {
     tx('t5', 4.5, '2026-12-06', 'STARBUCKS', 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_COFFEE', { pending: true })
   ], modified: [], removed: [], has_more: false, next_cursor: 'c2' },
   c2: { added: [
-    tx('t6', 4.5, '2026-12-06', 'STARBUCKS', 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_COFFEE')
+    tx('t6', 4.5, '2026-12-06', 'STARBUCKS', 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_COFFEE', { pending_transaction_id: 't5' })
   ], modified: [
     tx('t3', 82.5, '2026-12-03', 'LOBLAWS #1021', 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', { merchant_name: 'Loblaws', authorized_date: '2026-12-02' })
   ], removed: [{ transaction_id: 't5' }], has_more: false, next_cursor: 'c3' },
@@ -57,6 +57,8 @@ http.createServer((req, res) => {
     if (req.url === '/link/token/create') {
       if (!body.user || !body.user.client_user_id || !Array.isArray(body.country_codes) || !body.client_name || !body.language) return fail(res, 'INVALID_FIELD', 'missing link fields');
       if (!body.access_token && !(Array.isArray(body.products) && body.products.length)) return fail(res, 'INVALID_FIELD', 'products required');
+      const back = body.hosted_link && body.hosted_link.completion_redirect_uri;
+      if (back && require('node:fs').existsSync(require('node:path').join(__dirname, '.fake-plaid-no-return'))) return fail(res, 'INVALID_FIELD', 'completion_redirect_uri is not allowed');
       const token = body.access_token ? 'link-update-token' : 'link-test-token';
       asked[token] = 0;
       return reply(res, 200, Object.assign({ link_token: token, expiration: '2099-01-01T00:00:00Z', request_id: 'r1' }, body.hosted_link ? { hosted_link_url: 'https://secure.plaid.test/hl/' + token } : {}));

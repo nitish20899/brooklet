@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 struct Shell {
     opened: Mutex<Vec<String>>,
     saved: Mutex<Vec<(String, Vec<u8>)>>,
+    forward: Mutex<usize>,
 }
 
 impl Desktop for Shell {
@@ -33,6 +34,35 @@ impl Desktop for Shell {
             }
         }
     }
+
+    fn come_forward(&self) {
+        *self.forward.lock().unwrap() += 1;
+    }
+}
+
+/// Stands in for Plaid, for connecting a bank: hands out a page, says at once that the person is done
+/// there without connecting anything, and keeps what it was asked.
+fn plaid(listener: std::net::TcpListener, asked: Arc<Mutex<Vec<Value>>>) {
+    listener.set_nonblocking(true).unwrap();
+    let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+    let router = axum::Router::new()
+        .route(
+            "/link/token/create",
+            axum::routing::post(move |body: String| async move {
+                asked
+                    .lock()
+                    .unwrap()
+                    .push(serde_json::from_str(&body).unwrap());
+                r#"{"link_token":"link-test","hosted_link_url":"https://plaid.test/hl/link-test"}"#
+            }),
+        )
+        .route(
+            "/link/token/get",
+            axum::routing::post(|| async {
+                r#"{"link_sessions":[{"finished_at":"2026-12-20T10:01:00Z"}]}"#
+            }),
+        );
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
 }
 
 struct Page {
@@ -67,13 +97,15 @@ impl Page {
 #[test]
 fn the_library_starts_answers_for_a_desktop_and_stops() {
     // Nothing outside this test is reached: no bank, no command-line tool of Plaid's or of an AI provider's.
+    let stand_in = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let plaid_url = format!("http://{}", stand_in.local_addr().unwrap());
     // SAFETY: this is the only test in this program and it has started nothing yet, so no other thread
     // can be reading or writing the environment at the same time.
     unsafe {
         for (name, value) in [
             ("PLAID_CLI", "off"),
             ("AI_CLI", "off"),
-            ("PLAID_BASE_URL", "http://127.0.0.1:4491"),
+            ("PLAID_BASE_URL", plaid_url.as_str()),
             ("PLAID_CLIENT_ID", ""),
             ("PLAID_SECRET", ""),
         ] {
@@ -241,6 +273,46 @@ fn the_library_starts_answers_for_a_desktop_and_stops() {
             .unwrap();
         assert_eq!(stranger.status().as_u16(), 403);
         assert_eq!(shell.opened.lock().unwrap().len(), 2);
+
+        // Connecting a bank: Plaid is told to send the person back here, and the window comes to the front
+        // when it does. Once for each attempt, and only for an attempt that was started here.
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        plaid(stand_in, asked.clone());
+        let keys = json!({ "plaid": { "env": "sandbox", "countries": ["US"], "clientId": "test-client-id", "secret": "test-secret" } });
+        assert_eq!(page.post("/api/settings", keys).await.0, 200);
+        let (status, begun) = page.post("/api/link/start", json!({})).await;
+        assert_eq!(status, 200, "{begun}");
+        let id = begun["id"].as_str().unwrap().to_string();
+        let back = format!("{}/linked.html?id={id}&in=app", first.url);
+        assert_eq!(
+            asked.lock().unwrap()[0]["hosted_link"],
+            json!({ "completion_redirect_uri": back })
+        );
+        let forward = || *shell.forward.lock().unwrap();
+        for stranger in ["/linked.html", "/linked.html?id=nope&in=app"] {
+            let r = http.get(format!("{}{stranger}", first.url)).send().await;
+            assert_eq!(r.unwrap().status().as_u16(), 200);
+        }
+        assert_eq!(forward(), 0);
+        for _ in 0..2 {
+            assert_eq!(http.get(&back).send().await.unwrap().status().as_u16(), 200);
+        }
+        assert_eq!(forward(), 1);
+        let check = json!({ "id": id });
+        assert_eq!(
+            page.post("/api/link/check", check.clone()).await.1,
+            json!({ "done": false, "finished": true })
+        );
+        assert_eq!(forward(), 1, "already in front: not pulled there again");
+        assert_eq!(
+            page.post("/api/link/check", check).await.1,
+            json!({ "done": true, "cancelled": true })
+        );
+        // Should Plaid not send the person back, its word that they are done brings the window forward.
+        let (_, begun) = page.post("/api/link/start", json!({})).await;
+        page.post("/api/link/check", json!({ "id": begun["id"] }))
+            .await;
+        assert_eq!(forward(), 2);
 
         // A port that is taken is an error, unless any free port will do.
         let taken = brooklet::start(Options {
